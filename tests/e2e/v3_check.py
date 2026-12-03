@@ -54,7 +54,7 @@ def page(p,srv,w,h,lang="en",theme=None,scheme="dark",entered=True,mobile=None,e
     pg.route_web_socket("wss://api.lanyard.rest/socket",ws)
     pg.goto("http://127.0.0.1:%d/index.html"%srv.server_address[1]); pg.wait_for_timeout(1800)
     return b,pg,errs
-STUB=b"""window.skinview3d={IdleAnimation:function(){},SkinViewer:function(o){var s=this,c=o.canvas,x=c.getContext('2d'),cape=false;s.canvas=c;s.autoRotate=false;s.renderPaused=false;s.controls={};s.playerWrapper={rotation:{y:0}};
+STUB=b"""window.skinview3d={IdleAnimation:function(){},SkinViewer:function(o){var s=this,c=o.canvas,x=c.getContext('2d'),cape=false;s.canvas=c;s.autoRotate=false;s.renderPaused=false;s.controls={};s.camera={fov:38,position:{x:0,y:0,z:1,set:function(a,b,c){this.x=a;this.y=b;this.z=c}},updateProjectionMatrix:function(){}};s.playerWrapper={rotation:{y:0}};
 function draw(){x.clearRect(0,0,c.width,c.height);var H=c.height,h=H*o.zoom*.9,w=h*.42,cx=c.width/2,top=(H-h)/2;x.fillStyle='#888';if(cape){x.fillStyle='#555';x.fillRect(cx-w*.5,top+h*.2,w,h*.5)}x.fillStyle='#bbb';x.fillRect(cx-w*.35,top+h*.22,w*.7,h*.38);x.fillRect(cx-w*.3,top,w*.6,h*.2);x.fillRect(cx-w*.35,top+h*.6,w*.7,h*.4);x.fillStyle='#777';x.font='10px monospace';x.fillText('stub viewer (not real skinview3d)',6,12)}
 s.setSize=function(w,h){c.width=w;c.height=h;draw()};s.render=draw;s.dispose=function(){};
 s.loadSkin=function(){c.width=o.width;c.height=o.height;draw();return Promise.resolve()};s.loadCape=function(){cape=true;draw();return Promise.resolve()};s.resetCape=function(){cape=false;draw();return Promise.resolve()}}};"""
@@ -97,6 +97,26 @@ def main():
         pg.mouse.move(bx["x"]+bx["w"]/2,bx["y"]+10); pg.mouse.down(); pg.mouse.move(bx["x"]+bx["w"]/2+120,bx["y"]+90,steps=5); pg.mouse.up()
         check("drag: window moves by its title bar",abs(box(pg,"#about")["x"]-x0-120)<4)
         bx=box(pg,"#about .wbar"); pg.mouse.move(bx["x"]+bx["w"]/2,bx["y"]+10); pg.mouse.down(); pg.mouse.move(bx["x"]+bx["w"]/2-120,bx["y"]-80,steps=5); pg.mouse.up()
+        sel=pg.evaluate("(()=>{const w=document.getElementById('about');const t=w.querySelector('p');return t?1:0})()")
+        bx=box(pg,"#about .wbar"); pg.mouse.move(bx["x"]+bx["w"]/2,bx["y"]+10); pg.mouse.down(); pg.mouse.move(bx["x"]+bx["w"]/2+60,bx["y"]+60,steps=4)
+        check("drag: no text selection while dragging",pg.evaluate("getSelection().toString()")=="" and pg.evaluate("document.documentElement.classList.contains('dragging')"))
+        pg.mouse.up(); check("drag: dragging class cleared",not pg.evaluate("document.documentElement.classList.contains('dragging')"))
+        bx=box(pg,"#about .wbar"); pg.mouse.move(bx["x"]+bx["w"]/2,bx["y"]+10); pg.mouse.down(); pg.mouse.move(bx["x"]+bx["w"]/2-60,bx["y"]-60,steps=4); pg.mouse.up()
+        # edge / corner resize
+        raise_win(pg,"minecraft"); e0=box(pg,"#minecraft"); pg.mouse.move(e0["x"]+e0["w"]-2,e0["y"]+e0["h"]/2); pg.mouse.down(); pg.mouse.move(e0["x"]+e0["w"]-62,e0["y"]+e0["h"]/2,steps=4); pg.mouse.up(); e1=box(pg,"#minecraft")
+        check("resize: right edge",abs((e0["w"]-e1["w"])-60)<4 and abs(e1["x"]-e0["x"])<2,(e0,e1))
+        pg.mouse.move(e1["x"]+2,e1["y"]+e1["h"]/2); pg.mouse.down(); pg.mouse.move(e1["x"]+42,e1["y"]+e1["h"]/2,steps=4); pg.mouse.up(); e2=box(pg,"#minecraft")
+        check("resize: left edge moves x and shrinks w",abs((e1["w"]-e2["w"])-40)<4 and abs((e2["x"]-e1["x"])-40)<4,(e1,e2))
+        pg.mouse.move(e2["x"]+e2["w"]/2,e2["y"]+2); pg.mouse.down(); pg.mouse.move(e2["x"]+e2["w"]/2,e2["y"]+32,steps=4); pg.mouse.up(); e3=box(pg,"#minecraft")
+        check("resize: top edge",abs((e2["h"]-e3["h"])-30)<4 and abs((e3["y"]-e2["y"])-30)<4,(e2,e3))
+        pg.mouse.move(e3["x"]+7,e3["y"]+e3["h"]-7); pg.mouse.down(); pg.mouse.move(e3["x"]-23,e3["y"]+e3["h"]-7+20,steps=4); pg.mouse.up(); e4=box(pg,"#minecraft")
+        check("resize: bottom-left corner",e4["w"]>e3["w"]+20 and e4["h"]>e3["h"]+8,(e3,e4))
+        # windows never leave the work area permanently
+        raise_win(pg,"about"); bx=box(pg,"#about .wbar"); pg.mouse.move(bx["x"]+bx["w"]/2,bx["y"]+10); pg.mouse.down(); pg.mouse.move(-400,-400,steps=6); pg.mouse.up(); ab=box(pg,"#about")
+        check("bounds: title bar stays reachable (top/left)",ab["y"]>=38 and ab["x"]+ab["w"]>=100,ab)
+        pg.mouse.move(ab["x"]+ab["w"]-30,ab["y"]+10); pg.mouse.down(); pg.mouse.move(2000,2000,steps=6); pg.mouse.up(); ab=box(pg,"#about")
+        check("bounds: title bar stays reachable (bottom/right)",ab["y"]<=900-40 and ab["x"]<=1440-100,ab)
+        pg.reload(); pg.wait_for_timeout(1500); ab=box(pg,"#about"); check("bounds: stored layout still reachable after reload",ab["y"]<=860 and ab["x"]<=1340 and ab["x"]+ab["w"]>=100,ab)
         # resize
         raise_win(pg,"discord"); r0=box(pg,"#discord"); rb=box(pg,"#discord .wres"); pg.mouse.move(rb["x"]+10,rb["y"]+10); pg.mouse.down(); pg.mouse.move(rb["x"]+70,rb["y"]+50,steps=5); pg.mouse.up(); r1=box(pg,"#discord")
         check("resize: bottom-right handle resizes",r1["w"]>r0["w"]+40 and r1["h"]>r0["h"]+20,(r0,r1))
@@ -108,6 +128,10 @@ def main():
         # minimize / restore
         pg.click("#music .l.min"); pg.wait_for_timeout(300); check("minimize: window hidden, menu item marked",state(pg,"music")=="min" and pg.get_attribute(".mnav a[data-win-link=music]","data-st")=="min")
         pg.click(".mnav a[data-win-link=music]"); pg.wait_for_timeout(300); check("restore: menu brings a minimized window back",state(pg,"music")=="open")
+        raise_win(pg,"music"); pg.click("#music .l.min"); pg.wait_for_timeout(300)
+        check("dock: appears only when something is minimized",pg.is_visible("#dock") and pg.is_visible("#dock [data-win-link=music]") and not pg.is_visible("#dock [data-win-link=about]"))
+        pg.click("#dock [data-win-link=music]"); pg.wait_for_timeout(300); check("dock: click restores and dock hides",state(pg,"music")=="open" and not pg.is_visible("#dock"))
+        check("identity: centred profile shown from the Discord data",pg.is_visible("#deskid") and pg.inner_text("#deskid-name").strip()=="Matheo")
         # maximize / restore
         raise_win(pg,"minecraft"); before=box(pg,"#minecraft"); pg.click("#minecraft .l.zoom"); pg.wait_for_timeout(100); mx=box(pg,"#minecraft")
         check("maximize: fills the work area",mx["w"]>1400 and mx["h"]>800,mx); pg.screenshot(path=OUT+"/desktop-maximized.png")

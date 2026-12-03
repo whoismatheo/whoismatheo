@@ -1,4 +1,8 @@
-# whoismatheo — Return V3
+# whoismatheo — V3.1
+
+**V3.1:** arrastre con `requestAnimationFrame`, redimensión desde 4 bordes y 4 esquinas, sin selección de texto al arrastrar, identidad de perfil centrada (avatar y nombre de Discord, solo si hay datos), dock mínimo que solo aparece cuando hay ventanas minimizadas, banner de Discord con relleno de rayas cuando no hay imagen, tipografía de About Me, carrusel con portada central más pequeña y visor de Minecraft con cámara bloqueada al cambiar capa (`hold()` en `minecraft.js`).
+
+## Return V3
 
 Escritorio personal estilo macOS, **monocromático** (blanco / grises / negro; Dark por defecto, Light, System) con montañas angulares en capas. Las cuatro ventanas (About Me, Discord, Minecraft, Music) están abiertas al inicio, se superponen, se arrastran, se redimensionan y tienen semáforo: rojo = cerrar, amarillo = minimizar, verde = maximizar (doble clic en la barra también). Cerradas o minimizadas se recuperan desde la barra superior (marca de estado en cada enlace). Sin Dock. En pantallas < 1100 px es el mismo entorno: las ventanas se apilan en un espacio con scroll vertical, con los mismos controles (minimizar = solo barra de título, verde = pantalla completa) y la barra superior con cuatro accesos.
 

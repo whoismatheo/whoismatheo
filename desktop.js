@@ -40,12 +40,29 @@
   function tick() { try { clock.textContent = new Intl.DateTimeFormat(root.lang || "en", { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date()); } catch (e) { clock.textContent = ""; } }
   window.deskRefresh = tick; tick(); setInterval(() => { if (!document.hidden) tick(); }, 30000);
 
+  /* ---------- centred identity (mirrors the live Discord avatar / name; hidden until there is one) ---------- */
+  (() => {
+    const box = $("#deskid"), av = $("#av"), nm = $("#name"), un = $("#uname"), iA = $("#deskid-av"), iN = $("#deskid-name"), iS = $("#deskid-sub");
+    if (!box || !av || !nm) return;
+    let q = 0;
+    const sync = () => {
+      q = 0; const src = !av.hidden && av.getAttribute("src");
+      if (src) { if (iA.getAttribute("src") !== src) iA.src = src; } else iA.removeAttribute("src");
+      iA.hidden = !src; iN.textContent = nm.textContent === "—" ? "" : nm.textContent; iS.textContent = un && !un.hidden ? un.textContent : "";
+      box.hidden = !iN.textContent;
+    };
+    const queue = () => { if (!q) q = requestAnimationFrame(sync); };
+    const mo = new MutationObserver(queue);
+    mo.observe(av, { attributes: true, attributeFilter: ["src", "hidden"] }); mo.observe(nm, { childList: true, characterData: true, subtree: true }); if (un) mo.observe(un, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    sync();
+  })();
+
   /* ---------- windows ---------- */
   const NAMES = ["discord", "about", "minecraft", "music"], mq = matchMedia("(min-width: 1100px)");
   const el = {}; NAMES.forEach(n => { el[n] = document.getElementById(n); });
   // default layout as fractions of the work area (x, y, w, h): asymmetric, overlapping, different sizes
-  const DEF = { discord: [.03, .07, .28, .86], about: [.255, .12, .27, .36], minecraft: [.62, .06, .35, .72], music: [.30, .52, .34, .44] };
-  const MIN_W = 320, MIN_H = 220, KEY = "wm3";
+  const DEF = { discord: [.03, .09, .28, .84], about: [.255, .15, .27, .34], minecraft: [.62, .07, .35, .74], music: [.30, .52, .34, .44] };
+  const MIN_W = 320, MIN_H = 220, KEY = "wm31";
   let st = {}, z = 10, focus = null, mb = 44;
   function load() {
     let saved = {}; try { saved = JSON.parse(store.get(KEY) || "{}") || {}; } catch (e) {}
@@ -77,6 +94,9 @@
       e.style.zIndex = desk ? s.z : "";
       if (desk && shown) place(n);
     });
+    const dock = $("#dock"); let anyMin = false;
+    $$("#dock [data-win-link]").forEach(a => { const m = st[a.dataset.winLink].vis === "min"; a.hidden = !m; anyMin = anyMin || m; });
+    if (dock) dock.hidden = !anyMin || !desk;
     $$("[data-win-link]").forEach(a => { const n = a.dataset.winLink; a.dataset.st = st[n].vis; if (focus === n && st[n].vis === "open") a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   }
   function raise(n) { if (st[n].z === z && focus === n) return; focus = n; st[n].z = ++z; render(); }
@@ -108,23 +128,40 @@
     const zoom = () => { st[n].max = !st[n].max; render(); };
     e.querySelector("[data-act=zoom]").addEventListener("click", zoom);
     bar.addEventListener("dblclick", ev => { if (!ev.target.closest("button")) zoom(); });
-    let drag = null;
-    bar.addEventListener("pointerdown", ev => {
-      if (!mq.matches || st[n].max || ev.button > 0 || ev.target.closest("button")) return;
-      const a = area(), r = e.getBoundingClientRect(); drag = { px: ev.clientX, py: ev.clientY, x: r.left, y: r.top, a }; bar.setPointerCapture(ev.pointerId); e.classList.add("drag"); ev.preventDefault();
-    });
-    bar.addEventListener("pointermove", ev => {
-      if (!drag) return; const r = e.getBoundingClientRect();
-      const x = Math.max(-r.width + 120, Math.min(innerWidth - 120, drag.x + ev.clientX - drag.px)), y = Math.max(drag.a.top, Math.min(innerHeight - 48, drag.y + ev.clientY - drag.py));
-      st[n].x = x / drag.a.W; st[n].y = (y - drag.a.top) / drag.a.H; place(n);
-    });
-    const endDrag = () => { if (!drag) return; drag = null; e.classList.remove("drag"); save(); };
-    bar.addEventListener("pointerup", endDrag); bar.addEventListener("pointercancel", endDrag);
-    let rs = null;
-    res.addEventListener("pointerdown", ev => { if (!mq.matches || st[n].max) return; const r = e.getBoundingClientRect(); rs = { px: ev.clientX, py: ev.clientY, w: r.width, h: r.height, a: area() }; res.setPointerCapture(ev.pointerId); e.classList.add("drag"); ev.preventDefault(); });
-    res.addEventListener("pointermove", ev => { if (!rs) return; st[n].w = Math.max(MIN_W, rs.w + ev.clientX - rs.px) / rs.a.W; st[n].h = Math.max(MIN_H, rs.h + ev.clientY - rs.py) / rs.a.H; place(n); });
-    const endRs = () => { if (!rs) return; rs = null; e.classList.remove("drag"); save(); };
-    res.addEventListener("pointerup", endRs); res.addEventListener("pointercancel", endRs);
+    const grips = [["n", "wr wr-n"], ["s", "wr wr-s"], ["e", "wr wr-e"], ["w", "wr wr-w"], ["nw", "wr wr-nw"], ["ne", "wr wr-ne"], ["sw", "wr wr-sw"]];
+    grips.forEach(([d, c]) => { const h = document.createElement("i"); h.className = c; h.dataset.d = d; h.setAttribute("aria-hidden", "true"); e.appendChild(h); });
+    res.dataset.d = "se";
+    let g = null, raf = 0, lx = 0, ly = 0;
+    const frame = () => {
+      raf = 0; if (!g) return;
+      const dx = lx - g.px, dy = ly - g.py, a = g.a; let { x, y, w, h } = g.r;
+      if (g.mode === "move") { x = Math.max(-w + 120, Math.min(a.W - 120, x + dx)); y = Math.max(a.top, Math.min(innerHeight - 48, y + dy)); }
+      else {
+        const d = g.d, right = g.r.x + g.r.w, bottom = g.r.y + g.r.h;
+        if (d.includes("e")) w = Math.max(MIN_W, Math.min(a.W - x, g.r.w + dx));
+        if (d.includes("s")) h = Math.max(MIN_H, Math.min(innerHeight - y, g.r.h + dy));
+        if (d.includes("w")) { w = Math.max(MIN_W, Math.min(right, g.r.w - dx)); x = right - w; }
+        if (d.includes("n")) { const ny = Math.max(a.top, Math.min(bottom - MIN_H, g.r.y + dy)); h = bottom - ny; y = ny; }
+      }
+      g.cur = { x, y, w, h };
+      e.style.setProperty("--x", Math.round(x) + "px"); e.style.setProperty("--y", Math.round(y) + "px");
+      e.style.setProperty("--w", Math.round(w) + "px"); e.style.setProperty("--h", Math.round(h) + "px");
+    };
+    const begin = (ev, mode, d) => {
+      if (!mq.matches || st[n].max || ev.button > 0) return;
+      const r = e.getBoundingClientRect(); g = { mode, d, px: ev.clientX, py: ev.clientY, r: { x: r.left, y: r.top, w: r.width, h: r.height }, a: area(), id: ev.pointerId, src: ev.currentTarget };
+      lx = ev.clientX; ly = ev.clientY; g.src.setPointerCapture(ev.pointerId); e.classList.add("drag"); root.classList.add("dragging"); ev.preventDefault();
+    };
+    const move = ev => { if (!g || ev.pointerId !== g.id) return; lx = ev.clientX; ly = ev.clientY; if (!raf) raf = requestAnimationFrame(frame); };
+    const end = ev => {
+      if (!g || (ev && ev.pointerId !== g.id)) return;
+      if (raf) { cancelAnimationFrame(raf); frame(); }
+      const c = g.cur, a = g.a; g = null; e.classList.remove("drag"); root.classList.remove("dragging");
+      if (c) { st[n].x = c.x / a.W; st[n].y = (c.y - a.top) / a.H; st[n].w = c.w / a.W; st[n].h = c.h / a.H; save(); }
+    };
+    bar.addEventListener("pointerdown", ev => { if (ev.target.closest("button")) return; begin(ev, "move"); });
+    e.querySelectorAll(".wr, .wres").forEach(h => h.addEventListener("pointerdown", ev => begin(ev, "resize", h.dataset.d)));
+    [bar, ...e.querySelectorAll(".wr, .wres")].forEach(t => { t.addEventListener("pointermove", move); t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end); t.addEventListener("lostpointercapture", end); });
   });
   addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]") && !$("#langwrap.open")) { const m = NAMES.find(n => st[n].max && st[n].vis === "open"); if (m) { st[m].max = false; render(); } } });
   let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 80); });

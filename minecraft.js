@@ -41,6 +41,16 @@
     try { navigator.clipboard.writeText(data.uuid).then(() => done("mcCopied"), () => done("mcCopyFail")); } catch (e) { done("mcCopyFail"); }
   };
 
+  const snap = () => { const c = viewer.camera, p = c && c.position; return p ? [p.x, p.y, p.z, c.fov] : null; };
+  const hold = async apply => {
+    const before = snap();
+    try { await apply(); } catch (e) {}
+    if (!before) return;
+    const c = viewer.camera, p = c.position;
+    if (p.x !== before[0] || p.y !== before[1] || p.z !== before[2]) p.set(before[0], before[1], before[2]);
+    if (c.fov !== before[3]) { c.fov = before[3]; c.updateProjectionMatrix && c.updateProjectionMatrix(); }
+  };
+
   const capeLabel = c => (c.label && c.label !== "equipped" ? c.label + " · " + L("mcCapeWord") : L("mcCapeOfficial")) + (c.active ? " (" + L("mcEquipped") + ")" : "");
   const capes = async d => {
     const box = $("#mc-capes");
@@ -49,7 +59,8 @@
     const mk = (label, img, apply) => {
       const b = el("button", "mc-cape"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.dataset.i = String(box.children.length); b.setAttribute("aria-pressed", "false");
       if (img) { const i = el("img"); i.src = img; i.alt = ""; i.width = 10; i.height = 16; b.appendChild(i); } else b.appendChild(el("span", "mc-x", "∅"));
-      b.onclick = async () => { box.querySelectorAll(".mc-cape").forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (!viewer) return; try { await apply(); } catch (e) {} previews(); };
+      b.appendChild(el("span", "mc-cl mono", label));
+      b.onclick = async () => { box.querySelectorAll(".mc-cape").forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (!viewer) return; await hold(apply); previews(); };
       box.appendChild(b); return b;
     };
     const none = mk(L("mcNoCape"), null, () => viewer.resetCape());
@@ -94,6 +105,7 @@
     viewer = new skinview3d.SkinViewer(opts);
     viewer.controls.enableZoom = false;
     viewer.controls.enablePan = false;
+    viewer.playerWrapper.rotation.y = Math.PI / 8;
     viewer.autoRotate = !calm;
     viewer.autoRotateSpeed = .7;
     if (!calm) viewer.animation = new skinview3d.IdleAnimation();
@@ -131,7 +143,7 @@
     info(data); $("#mc-copy").textContent = L("mcCopy");
     const caps = $("#mc-capes");
     if (!data.capes.length) caps.querySelector(".mc-none") && (caps.querySelector(".mc-none").textContent = L("mcNoCapes"));
-    else [...caps.children].forEach((b, i) => { const l = i === 0 ? L("mcNoCape") : capeLabel(data.capes[i - 1]); b.title = l; b.setAttribute("aria-label", l); });
+    else [...caps.children].forEach((b, i) => { const l = i === 0 ? L("mcNoCape") : capeLabel(data.capes[i - 1]); b.title = l; b.setAttribute("aria-label", l); const t = b.querySelector(".mc-cl"); if (t) t.textContent = l; });
     server(data.server); previews(); paint();
   };
   if ("IntersectionObserver" in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); start(); } }, { rootMargin: "500px 0px" }).observe(root);
