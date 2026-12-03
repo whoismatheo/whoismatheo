@@ -49,7 +49,7 @@ const profile = (o) => resp(Object.assign({ id: ID, username: "matheo", displayN
 let passed = 0; const tests = []; const test = (n, f) => tests.push([n, f]);
 
 test("static: Music nav -> history section; carousel + banner elements exist; no Spotify Web API/OAuth in the page code", () => {
-  assert(html.includes('<a href="#history" data-i18n="music"></a>')); for (const id of ["history", "hist", "car-prev", "car-next", "car-dots", "banner", "banner-img", "badges", "custom", "av-deco", "spotify"]) assert(html.includes('id="' + id + '"'), "missing #" + id);
+  assert(/<a [^>]*href="#music"[^>]*data-i18n="music"/.test(html), "Music is a section of the desktop (window / mobile panel)"); for (const id of ["history", "hist", "car-prev", "car-next", "car-dots", "banner", "banner-img", "badges", "custom", "av-deco", "spotify"]) assert(html.includes('id="' + id + '"'), "missing #" + id);
   assert(!/api\.spotify\.com|accounts\.spotify\.com|\/api\/now|\/api\/spotify|refresh_token/.test(code));
   assert(code.includes("wss://api.lanyard.rest/socket"), "the existing Discord (Lanyard) connection is still used");
 });
@@ -61,7 +61,7 @@ test("dedication: exact text, looping muted video slot at assets/dedication.mp4 
   const dlg = html.slice(html.indexOf('<dialog id="letter"'), html.indexOf("</dialog>"));
   assert(!/<h[1-6]/.test(dlg) && !dlg.includes("l-title") && !dlg.includes("letterFor"), "no title in the dedication"); assert(dlg.includes('<video') && dlg.includes('src="assets/dedication.mp4"') && /\bmuted\b/.test(dlg) && /\bloop\b/.test(dlg) && /playsinline/.test(dlg) && dlg.includes('id="l-body"') && !dlg.includes('.gif'));
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8"); assert(/\.ded-gif video\{[^}]*object-fit:contain/.test(css)); assert(/\.ded\{[^}]*grid-template-columns:1fr 1fr/.test(css)); assert(/@media\(max-width:767px\)\{[^]*\.ded\{grid-template-columns:1fr/.test(css));
-  assert(!/<section id="history" class="[^"]*\bcard\b/.test(html), "history is not a card"); assert(/id="act-sp"[\s\S]*<svg[\s\S]*class="eq"/.test(html) && /\.act-sp svg\{[^}]*fill:currentColor/.test(fs.readFileSync(path.join(root, "style.css"), "utf8")), "mono Spotify logo + bars in the activity line"); assert(!html.includes("<time"));
+  assert(!/<section id="history" class="[^"]*\bcard\b/.test(html), "history is not a card"); assert(/id="act-sp"[\s\S]*<svg[\s\S]*class="eq"/.test(html) && /\.act-sp svg\{[^}]*fill:currentColor/.test(fs.readFileSync(path.join(root, "style.css"), "utf8")), "mono Spotify logo + bars in the activity line"); assert(!/<time[^>]*datetime/.test(html), "no static play-time markup; dates are rendered from the API");
 });
 test("dedication is rendered in the active language (all 5)", async () => {
   const T = vm.runInNewContext("(" + code.match(/const T = (\{[\s\S]*?\n\});/)[1] + ")");
@@ -149,7 +149,8 @@ test("carousel: up to 10, newest first, cover/title/artist/time/link; entries wi
   assert.equal(lis.length, 10); assert.deepEqual(lis.map(li => li.children[0].children[1].textContent).slice(0, 4), ["Song 0", "Song 1", "Song 2", "Song 4"].map((x, k) => k === 3 ? "Song 3" : x).slice(0, 3).concat(["Song 3"]));
   const a = lis[0].children[0]; assert.equal(a.href, "https://open.spotify.com/track/h0"); assert.equal(a.children[0].className, "cv"); assert.equal(a.children[0].children[0].src, "https://i.scdn.co/c0", "cover is the first, main element");
   assert.equal(a.children[1].textContent, "Song 0"); assert.equal(a.children[2].textContent, "Art"); const m = a.children[3]; assert.equal(m.hidden, false); assert.equal(m.children[0].textContent, "3:20", "duration m:ss"); assert.equal(m.children[1].textContent, "Album 0");
-  assert(!a.children.some(c => c.tagName === "time") && !JSON.stringify(a.text()).match(/\d{1,2}:\d{2}\s?(AM|PM)/i), "the time a song was played is NOT shown");
+  const tm = a.children[4]; assert(tm && tm.tagName === "time", "V2: the date/time a song was played (API playedAt) is shown"); assert.equal(tm.getAttribute("datetime"), item(0).playedAt); assert(/2026/.test(tm.textContent) && /\d{1,2}:\d{2}|\d{1,2}\s?[ap]\.?m/i.test(tm.textContent), "formatted date + time: " + tm.textContent);
+  assert(a.children[3].children.every(c => c.tagName !== "time"), "meta line (duration/album) unchanged");
   assert.equal(p.$("#hist").hidden, false); assert.equal(p.$("#hist-msg").hidden, true); assert.equal(p.$("#history").hidden, false); assert.equal(p.$("#car-dots").children.length, 10); assert.equal(p.$("#car-dots").hidden, false);
 });
 test("carousel: a repeated song after others is shown twice (two plays)", async () => {
@@ -217,6 +218,51 @@ test("favicon: the tab icon is the Discord avatar (still image); assets/favicon.
   assert.equal(p.$("#favicon").getAttribute("href"), "https://cdn.discordapp.com/avatars/" + ID + "/still.png?size=256", "still version, never the animated gif");
   p = await boot({ presence: pres(), profile: NOPROF(), recent: NOREC() }); assert(/^https:\/\/cdn\.discordapp\.com\/avatars\//.test(p.$("#favicon").getAttribute("href") || ""), "fallback: Lanyard avatar");
   p = await boot({ presence: pres(), profile: holder(profile({ avatarStatic: "https://evil.example/x.png", avatar: "https://evil.example/x.png" })), recent: NOREC() }); assert(!/evil/.test(p.$("#favicon").getAttribute("href") || ""), "only Discord CDN images are used");
+});
+
+test("V2 themes: dark default, light, system; no flash (inline pre-paint script); theme-colour meta; palettes are separate token sets", () => {
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8"), dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8");
+  assert(/<html lang="en" data-theme="dark" data-theme-pref="dark">/.test(html), "dark is the default");
+  const pre = html.slice(html.indexOf("<script>try{"), html.indexOf("</script>", html.indexOf("<script>try{")));
+  for (const k of ['localStorage.getItem("theme")', 'prefers-color-scheme: dark', '"system"', 'dataset.theme', 'dataset.themePref']) assert(pre.includes(k), "pre-paint script lacks " + k);
+  assert(html.indexOf(pre) < html.indexOf('rel="stylesheet" href="style.css"'), "theme applied before the stylesheet loads");
+  for (const m of ["dark", "light", "system"]) assert(html.includes('data-theme-set="' + m + '"'), "missing option " + m);
+  assert(/:root,\[data-theme=dark\]\{/.test(css) && /\[data-theme=light\]\{/.test(css));
+  const tok = s => { const m = css.match(new RegExp(s.replace(/[[\]]/g, "\\$&") + "\\{([^}]*)\\}")); return m ? m[1] : ""; };
+  const d = tok(":root,[data-theme=dark]"), l = tok("[data-theme=light]");
+  for (const k of ["--sky", "--m1", "--m5", "--win", "--tx", "--acc", "--e-c"]) { assert(d.includes(k + ":") && l.includes(k + ":"), "token " + k + " in both palettes"); const g = s => s.match(new RegExp(k + ":([^;]*);"))[1]; assert.notEqual(g(d), g(l), k + " differs between themes (not a mere inversion of one value)"); }
+  assert(dsk.includes("prefers-color-scheme: dark") && dsk.includes('applyTheme("system"') && /MODES = \["dark", "light", "system"\]/.test(dsk), "System follows the OS and reacts to changes");
+  assert(/return MODES\.includes\(v\) \? v : "dark"/.test(dsk), "dark is the fallback preference");
+});
+test("V2 desktop: four windows, mobile panels, safe areas, dvh, reduced motion, no stars/particles", () => {
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
+  for (const id of ["about", "discord", "minecraft", "music"]) assert(new RegExp('<section class="win" id="' + id + '" data-win="' + id + '"').test(html), "window " + id);
+  assert(/viewport-fit=cover/.test(html) && /env\(safe-area-inset-top\)/.test(css) && /env\(safe-area-inset-bottom\)/.test(css) && /100dvh/.test(css), "safe areas + dvh");
+  assert(/@media\(max-width:1099\.98px\)[^]*#space\{position:fixed;inset:0[^]*\.win\{position:relative[^]*\.win\.max\{position:fixed/.test(css), "mobile: windows stacked in a scrolling space, maximize = full screen");
+  assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(fs.readFileSync(path.join(root, "desktop.js"), "utf8")));
+  assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css) && !/#stars/.test(code), "no stars");
+  assert(/<svg class="mtn"/.test(html) && (html.match(/class="m m\d"/g) || []).length >= 5, "layered mountains");
+  assert(!/purple|#?(8b5cf6|a855f7|7c3aed)/i.test(css), "no purple");
+  const dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8"); assert(/matchMedia\("\(min-width: 1100px\)"\)/.test(dsk) && /setPointerCapture/.test(dsk) && /if \(!mq\.matches/.test(dsk), "dragging only on desktop");
+  assert(html.includes("i like sabrina carpenter") && !/<h1[^>]*>[^<]*sabrina/.test(html));
+  assert(html.includes('id="secret"') && html.includes('id="letter"') && html.includes("assets/dedication.mp4") && html.includes('class="entry-btn"') && html.includes("tap to enter"));
+});
+test("V2 privacy: no GitHub / Instagram / TikTok / personal Spotify profile anywhere in the shipped site; individual track links stay", () => {
+  const files = ["index.html", "style.css", "script.js", "minecraft.js", "desktop.js", "entry.js", "entry-art.js", "vercel.json"].map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]);
+  for (const f of fs.readdirSync(path.join(root, "api")).filter(x => x.endsWith(".js"))) files.push(["api/" + f, fs.readFileSync(path.join(root, "api", f), "utf8")]);
+  for (const f of fs.readdirSync(path.join(root, "api", "_lib"))) files.push(["api/_lib/" + f, fs.readFileSync(path.join(root, "api", "_lib", f), "utf8")]);
+  for (const [f, s] of files) { assert(!/github|instagram|tiktok|\big\.me\b/i.test(s), "forbidden platform in " + f); assert(!/open\.spotify\.com\/(user|artist|playlist|album)\//.test(s), "profile-like Spotify link in " + f); }
+  assert(/https:\/\/open\.spotify\.com\/track\/" \+ id/.test(code), "track links preserved");
+});
+test("V2 languages: Minecraft + shell texts exist in all 5 languages and Minecraft panel renders them (no English-only strings left)", async () => {
+  const mc = fs.readFileSync(path.join(root, "minecraft.js"), "utf8");
+  assert(!/"(no official capes on this account|no favorite server set|minecraft profile unavailable right now|no skin texture on this account|3d viewer unavailable on this device|favorite server|no cape|official cape)"/.test(mc), "hard-coded English removed from minecraft.js");
+  const T = vm.runInNewContext("(" + code.match(/const T = (\{[\s\S]*?\n\});/)[1] + ")");
+  const keys = Object.keys(T).filter(k => /^mc[A-Z]/.test(k)).concat(["sections", "back", "themeDark", "themeLight", "themeSystem", "minimize", "zoom", "resize", "playedAt"]);
+  assert(keys.length >= 35); for (const k of keys) assert.equal(new Set(T[k].filter(Boolean)).size >= 1 && T[k].length, 5, k);
+  for (const k of ["mcNoCapes", "mcNoServer", "mcErrProfile", "mcNoSkin", "mc3dFail", "mcServer", "mcSlim", "mcClassic"]) assert(new Set(T[k]).size === 5, k + " must be translated in every language");
+  for (const m of html.matchAll(/data-i18n(?:-label|-title)?="([^"]+)"/g)) assert(T[m[1]], "missing translation key " + m[1]);
+  assert(T.themeDark[1] === "Oscuro" && T.themeLight[2] === "Светлая" && T.back[4] === "retour");
 });
 
 (async () => {
