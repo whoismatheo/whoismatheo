@@ -1,10 +1,12 @@
-# whoismatheo — Return V2
+# whoismatheo — Return V3
 
-Entorno de escritorio personal (estilo macOS): barra superior, ventanas flotantes (arrastrables, redimensionables, cerrar/zoom), fondo de montañas ilustrado en capas y tres temas (**Dark** por defecto, **Light**, **System**). En móvil (< 1100 px) no es el escritorio reducido: pantalla inicial con la lista de secciones y cada sección abre un panel a pantalla completa con botón «atrás» (usa el historial del navegador: `#about`, `#discord`, `#minecraft`, `#music`).
+Escritorio personal estilo macOS, **monocromático** (blanco / grises / negro; Dark por defecto, Light, System) con montañas angulares en capas. Las cuatro ventanas (About Me, Discord, Minecraft, Music) están abiertas al inicio, se superponen, se arrastran, se redimensionan y tienen semáforo: rojo = cerrar, amarillo = minimizar, verde = maximizar (doble clic en la barra también). Cerradas o minimizadas se recuperan desde la barra superior (marca de estado en cada enlace). Sin Dock. En pantallas < 1100 px es el mismo entorno: las ventanas se apilan en un espacio con scroll vertical, con los mismos controles (minimizar = solo barra de título, verde = pantalla completa) y la barra superior con cuatro accesos.
 
-**Qué cambió respecto a V1:** solo la capa visual y de navegación (`index.html`, `style.css` —ahora un único CSS, `entry.css` se fusionó—, `desktop.js` nuevo). `script.js` conserva Lanyard, sincronización, historial, traducciones y la carta; se le quitaron las estrellas/paralaje y el interruptor de tema (ahora en `desktop.js`) y se añadió la fecha/hora de cada reproducción (`playedAt` de `/api/recent`). `minecraft.js` ahora traduce sus textos a los 5 idiomas. **No se tocó nada de `api/`**, ni variables de entorno, ni datos.
+**Minecraft:** el visor tiene un marco fijo de proporción 3:4, independiente del contenido vecino. Antes se igualaba su alto al de la columna derecha y cualquier cambio de esa columna (p. ej. al cambiar capa) reescalaba el modelo; ahora cambiar la capa solo llama a `loadCape`/`resetCape`.
 
-Pruebas V2: `node tests/client.test.js`, `node tests/api.test.js` y, en navegador real con Playwright (datos simulados): `python3 tests/e2e/v2_check.py [carpeta_capturas]`.
+**No se tocó** `api/`, `vercel.json`, `.env.example`, `script.js` ni las traducciones. Cambios: `index.html`, `style.css`, `desktop.js`, `minecraft.js`, `tests/`.
+
+Pruebas: `node tests/client.test.js`, `node tests/api.test.js` y, en navegador real con Playwright (datos y visor 3D simulados): `python3 tests/e2e/v3_check.py [carpeta_capturas]`. `v2_check.py` se sustituyó por `v3_check.py` porque comprobaba el modelo móvil anterior (lista + paneles).
 
 ---
 

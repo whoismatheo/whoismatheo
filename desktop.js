@@ -14,7 +14,7 @@
     const eff = pref === "system" ? (dark.matches ? "dark" : "light") : pref;
     if (animate && !calm) { root.classList.add("tt"); clearTimeout(tt); tt = setTimeout(() => root.classList.remove("tt"), 320); }
     root.dataset.theme = eff; root.dataset.themePref = pref;
-    if (meta) meta.content = eff === "dark" ? "#1b2230" : "#e9efec";
+    if (meta) meta.content = eff === "dark" ? "#0c0c0d" : "#f2f2f4";
     $$("[data-theme-set]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themeSet === pref)));
   }
   applyTheme(prefOf(), false);
@@ -41,21 +41,20 @@
   window.deskRefresh = tick; tick(); setInterval(() => { if (!document.hidden) tick(); }, 30000);
 
   /* ---------- windows ---------- */
-  const NAMES = ["about", "discord", "minecraft", "music"], mq = matchMedia("(min-width: 1100px)");
+  const NAMES = ["discord", "about", "minecraft", "music"], mq = matchMedia("(min-width: 1100px)");
   const el = {}; NAMES.forEach(n => { el[n] = document.getElementById(n); });
-  // default layout as fractions of the work area (x, y, w, h)
-  const DEF = { discord: [.025, .05, .29, .72], about: [.335, .05, .31, .36], music: [.335, .44, .31, .51], minecraft: [.665, .05, .31, .86] };
-  const MIN_W = 340, MIN_H = 240;
-  let st = {}, z = 10, focus = null, current = null, pushed = false, mb = 44;
-  const KEY = "wm2";
+  // default layout as fractions of the work area (x, y, w, h): asymmetric, overlapping, different sizes
+  const DEF = { discord: [.03, .07, .28, .86], about: [.255, .12, .27, .36], minecraft: [.62, .06, .35, .72], music: [.30, .52, .34, .44] };
+  const MIN_W = 320, MIN_H = 220, KEY = "wm3";
+  let st = {}, z = 10, focus = null, mb = 44;
   function load() {
     let saved = {}; try { saved = JSON.parse(store.get(KEY) || "{}") || {}; } catch (e) {}
     NAMES.forEach((n, i) => {
       const s = saved[n], d = DEF[n], ok = s && [s.x, s.y, s.w, s.h].every(v => typeof v === "number" && isFinite(v));
-      st[n] = { x: ok ? s.x : d[0], y: ok ? s.y : d[1], w: ok ? s.w : d[2], h: ok ? s.h : d[3], closed: !!(s && s.closed), max: false, z: i + 1 };
+      st[n] = { x: ok ? s.x : d[0], y: ok ? s.y : d[1], w: ok ? s.w : d[2], h: ok ? s.h : d[3], vis: "open", max: false, z: i + 1 };
     });
   }
-  const save = () => store.set(KEY, JSON.stringify(Object.fromEntries(NAMES.map(n => [n, { x: st[n].x, y: st[n].y, w: st[n].w, h: st[n].h, closed: st[n].closed }]))));
+  const save = () => store.set(KEY, JSON.stringify(Object.fromEntries(NAMES.map(n => [n, { x: st[n].x, y: st[n].y, w: st[n].w, h: st[n].h }]))));
   const area = () => { mb = ($(".menubar") || { offsetHeight: 44 }).offsetHeight; return { W: innerWidth, H: innerHeight - mb, top: mb }; };
   function place(n) {
     const a = area(), s = st[n], e = el[n]; let x, y, w, h;
@@ -66,59 +65,49 @@
     }
     e.style.setProperty("--x", Math.round(x) + "px"); e.style.setProperty("--y", Math.round(y) + "px");
     e.style.setProperty("--w", Math.round(w) + "px"); e.style.setProperty("--h", Math.round(h) + "px");
-    e.style.zIndex = s.z; e.classList.toggle("max", s.max);
   }
   function render() {
     const desk = mq.matches;
     root.dataset.mode = desk ? "desktop" : "mobile";
     NAMES.forEach(n => {
-      const open = desk ? !st[n].closed : current === n;
-      el[n].dataset.state = open ? "open" : "closed";
-      el[n].classList.toggle("focus", desk && focus === n && open);
-      if (desk) place(n);
+      const e = el[n], s = st[n], shown = s.vis !== "closed" && (desk ? s.vis === "open" : true);
+      if (!e.classList.contains("winout")) e.dataset.state = s.vis;
+      e.classList.toggle("focus", focus === n && s.vis === "open");
+      e.classList.toggle("max", s.max && s.vis === "open");
+      e.style.zIndex = desk ? s.z : "";
+      if (desk && shown) place(n);
     });
-    root.dataset.panel = !desk && current ? current : "";
-    $$("[data-win-link]").forEach(a => { const n = a.dataset.winLink, on = desk ? (focus === n && !st[n].closed) : current === n; if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-    // inert background: a mobile panel owns the screen
-    $("#home").inert = !desk && !!current; $(".menubar").inert = !desk && !!current;
+    $$("[data-win-link]").forEach(a => { const n = a.dataset.winLink; a.dataset.st = st[n].vis; if (focus === n && st[n].vis === "open") a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   }
-  function raise(n) { if (focus === n) return; focus = n; st[n].z = ++z; render(); }
+  function raise(n) { if (st[n].z === z && focus === n) return; focus = n; st[n].z = ++z; render(); }
   function pop(n) { if (calm) return; const e = el[n]; e.classList.remove("winpop"); void e.offsetWidth; e.classList.add("winpop"); }
-  function openWin(n, fromHash) {
+  function setVis(n, vis) {
+    const e = el[n], s = st[n];
+    if (s.vis === vis) return;
+    const leaving = vis !== "open" && s.vis === "open" && !calm && !(vis === "min" && !mq.matches);
+    const commit = () => { e.classList.remove("winout"); s.vis = vis; if (vis !== "open") s.max = false; if (focus === n && vis !== "open") focus = null; render(); };
+    if (leaving) { e.classList.add("winout"); setTimeout(commit, 170); } else commit();
+  }
+  function openWin(n, scroll) {
     if (!NAMES.includes(n)) return;
-    if (mq.matches) { const was = st[n].closed; st[n].closed = false; focus = null; raise(n); if (was) pop(n); save(); }
-    else { if (current === n) return; current = n; if (!fromHash) { pushed = true; try { location.hash = n; } catch (e) {} } render(); const b = el[n].querySelector(".wbody"); if (b) b.scrollTop = 0; try { el[n].querySelector(".wback").focus({ preventScroll: true }); } catch (e) {} }
+    const was = st[n].vis !== "open"; st[n].vis = "open"; el[n].classList.remove("winout"); focus = null; raise(n); if (was) pop(n);
+    if (!mq.matches && scroll) { try { el[n].scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }); } catch (e) { el[n].scrollIntoView(); } }
   }
-  function closeWin(n) {
-    if (mq.matches) { st[n].closed = true; st[n].max = false; if (focus === n) focus = null; render(); save(); }
-    else back();
-  }
-  function back() {
-    if (!current) return;
-    if (pushed) { pushed = false; history.back(); return; }
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
-    const was = current; current = null; render();
-    try { $(`#home [data-win-link=${was}]`).focus({ preventScroll: true }); } catch (e) {}
-  }
-  addEventListener("hashchange", () => {
-    const n = location.hash.slice(1);
-    if (mq.matches) { if (NAMES.includes(n)) openWin(n, true); return; }
-    const was = current; current = NAMES.includes(n) ? n : null; if (!current) pushed = false; render();
-    if (was && !current) { try { $(`#home [data-win-link=${was}]`).focus({ preventScroll: true }); } catch (e) {} }
-  });
   document.addEventListener("click", e => {
     const a = e.target.closest && e.target.closest("[data-win-link]"); if (!a) return;
-    e.preventDefault(); openWin(a.dataset.winLink);
+    e.preventDefault(); const n = a.dataset.winLink; openWin(n, true);
+    try { history.replaceState(null, "", "#" + n); } catch (er) {}
   });
+  addEventListener("hashchange", () => { const n = location.hash.slice(1); if (NAMES.includes(n)) openWin(n, true); });
   NAMES.forEach(n => {
     const e = el[n], bar = e.querySelector(".wbar"), res = e.querySelector(".wres");
-    e.addEventListener("pointerdown", () => { if (mq.matches && !st[n].closed) raise(n); }, true);
+    e.addEventListener("pointerdown", () => { if (st[n].vis === "open") raise(n); }, true);
     e.addEventListener("animationend", ev => { if (ev.target === e) e.classList.remove("winpop"); });
-    e.querySelector("[data-act=close]").addEventListener("click", () => closeWin(n));
-    e.querySelector("[data-act=min]").addEventListener("click", () => closeWin(n));
-    e.querySelector("[data-act=zoom]").addEventListener("click", () => { st[n].max = !st[n].max; render(); });
-    e.querySelector("[data-act=back]").addEventListener("click", back);
-    bar.addEventListener("dblclick", ev => { if (mq.matches && !ev.target.closest("button")) { st[n].max = !st[n].max; render(); } });
+    e.querySelector("[data-act=close]").addEventListener("click", () => setVis(n, "closed"));
+    e.querySelector("[data-act=min]").addEventListener("click", () => setVis(n, "min"));
+    const zoom = () => { st[n].max = !st[n].max; render(); };
+    e.querySelector("[data-act=zoom]").addEventListener("click", zoom);
+    bar.addEventListener("dblclick", ev => { if (!ev.target.closest("button")) zoom(); });
     let drag = null;
     bar.addEventListener("pointerdown", ev => {
       if (!mq.matches || st[n].max || ev.button > 0 || ev.target.closest("button")) return;
@@ -137,13 +126,13 @@
     const endRs = () => { if (!rs) return; rs = null; e.classList.remove("drag"); save(); };
     res.addEventListener("pointerup", endRs); res.addEventListener("pointercancel", endRs);
   });
-  addEventListener("keydown", e => { if (e.key === "Escape" && !mq.matches && current && !document.querySelector("dialog[open]") && !$("#langwrap.open")) back(); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open]") && !$("#langwrap.open")) { const m = NAMES.find(n => st[n].max && st[n].vis === "open"); if (m) { st[m].max = false; render(); } } });
   let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 80); });
-  (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(() => { pushed = false; render(); });
+  (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(render);
 
   load();
   const h0 = location.hash.slice(1);
-  if (NAMES.includes(h0)) { if (mq.matches) { st[h0].closed = false; focus = h0; st[h0].z = ++z; } else current = h0; }
-  else { focus = "discord"; st.discord.z = ++z; }
+  focus = NAMES.includes(h0) ? h0 : "about"; st[focus].z = ++z;
   render();
+  if (NAMES.includes(h0) && !mq.matches) setTimeout(() => { try { el[h0].scrollIntoView({ block: "start" }); } catch (e) {} }, 60);
 })();

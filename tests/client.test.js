@@ -238,7 +238,7 @@ test("V2 desktop: four windows, mobile panels, safe areas, dvh, reduced motion, 
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   for (const id of ["about", "discord", "minecraft", "music"]) assert(new RegExp('<section class="win" id="' + id + '" data-win="' + id + '"').test(html), "window " + id);
   assert(/viewport-fit=cover/.test(html) && /env\(safe-area-inset-top\)/.test(css) && /env\(safe-area-inset-bottom\)/.test(css) && /100dvh/.test(css), "safe areas + dvh");
-  assert(/@media\(max-width:1099\.98px\)[^]*\.win\{position:fixed;inset:0/.test(css), "mobile: full-screen panels");
+  assert(/@media\(max-width:1099\.98px\)[^]*#space\{position:fixed;inset:0[^]*\.win\{position:relative[^]*\.win\.max\{position:fixed/.test(css), "mobile: windows stacked in a scrolling space, maximize = full screen");
   assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(fs.readFileSync(path.join(root, "desktop.js"), "utf8")));
   assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css) && !/#stars/.test(code), "no stars");
   assert(/<svg class="mtn"/.test(html) && (html.match(/class="m m\d"/g) || []).length >= 5, "layered mountains");

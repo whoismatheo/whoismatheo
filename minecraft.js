@@ -100,12 +100,8 @@
     await viewer.loadSkin(data.skin.data, { model: data.skin.model });
     const eq = data.capes.find(c => c.active);
     if (eq) await viewer.loadCape(eq.data);
-    const side = host.parentElement.querySelector(".mc-side"), wide = matchMedia("(min-width: 768px)");
-    const lock = () => { host.style.height = ""; const cols = getComputedStyle(host.parentElement).gridTemplateColumns.trim().split(/\s+/).length; if (side && cols > 1) host.style.height = Math.max(340, Math.round(side.getBoundingClientRect().height)) + "px"; };
-    let lt = 0;
-    addEventListener("resize", () => { clearTimeout(lt); lt = setTimeout(lock, 150); });
-    new ResizeObserver(() => { if (host.clientWidth) viewer.setSize(host.clientWidth, host.clientHeight); }).observe(host);
-    new ResizeObserver(() => { clearTimeout(lt); lt = setTimeout(lock, 120); }).observe(host.parentElement);
+    let sw = host.clientWidth, sh = host.clientHeight;
+    new ResizeObserver(() => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || (w === sw && h === sh)) return; sw = w; sh = h; viewer.setSize(w, h); }).observe(host);
     new IntersectionObserver(([e]) => { viewer.renderPaused = !e.isIntersecting; }).observe(host);
     addEventListener("pagehide", () => viewer.dispose());
     const rot = $("#mc-rot");
@@ -114,7 +110,6 @@
     rot.hidden = false;
     paint();
     previews();
-    lock();
   };
 
   const start = async () => {
