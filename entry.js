@@ -33,7 +33,7 @@
     var stage = screen && screen.querySelector(".zp-stage"), art = window.ZP;
     if (!screen || !btn || !stage || !art || !art.frames.length) { root.dataset.entry = "open"; if (screen) screen.remove(); return; }
     if (root.dataset.entry === "open") { screen.remove(); return; }
-    var layers = stage.querySelectorAll(".zp-l"), frames = trim(art.frames), gated = document.querySelectorAll(".nav, main, footer");
+    var layers = stage.querySelectorAll(".zp-l"), frames = trim(art.frames), gated = document.querySelectorAll("#desktop");
     var shift = frames.map(function (f) {
       var lo = 1e9, hi = -1, w = frames[0].split("\n")[0].length;
       f.split("\n").forEach(function (r) { var a = r.search(/\S/); if (a < 0) return; if (a < lo) lo = a; var b = r.replace(/\s+$/, "").length - 1; if (b > hi) hi = b; });

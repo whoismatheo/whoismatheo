@@ -69,6 +69,45 @@ const T = {
  historyError:["recent plays are unavailable right now", "las reproducciones recientes no están disponibles ahora", "недавние прослушивания сейчас недоступны", "zuletzt Gehörtes ist gerade nicht verfügbar", "les écoutes récentes sont indisponibles pour le moment"],
  openSpotify:["Open in Spotify", "Abrir en Spotify", "Открыть в Spotify", "In Spotify öffnen", "Ouvrir dans Spotify"],
  loading:["loading", "cargando", "загрузка", "lädt", "chargement"],
+ sections:["sections", "secciones", "разделы", "Bereiche", "sections"],
+ back:["back", "atrás", "назад", "zurück", "retour"],
+ themeDark:["Dark", "Oscuro", "Тёмная", "Dunkel", "Sombre"],
+ themeLight:["Light", "Claro", "Светлая", "Hell", "Clair"],
+ themeSystem:["System", "Sistema", "Системная", "System", "Système"],
+ minimize:["Minimize", "Minimizar", "Свернуть", "Minimieren", "Réduire"],
+ zoom:["Zoom", "Ampliar", "Развернуть", "Zoomen", "Agrandir"],
+ resize:["Resize window", "Cambiar tamaño de la ventana", "Изменить размер окна", "Fenstergröße ändern", "Redimensionner la fenêtre"],
+ playedAt:["Played", "Escuchado", "Прослушано", "Gehört", "Écouté"],
+ mcProfile:["minecraft profile", "perfil de minecraft", "профиль minecraft", "Minecraft-Profil", "profil minecraft"],
+ mcStateIdle:["idle", "en espera", "ожидание", "bereit", "en attente"],
+ mcUsername:["username", "usuario", "имя пользователя", "Benutzername", "nom d’utilisateur"],
+ mcEdition:["edition", "edición", "издание", "Edition", "édition"],
+ mcJava:["java edition", "java edition", "java edition", "Java Edition", "java edition"],
+ mcModel:["model", "modelo", "модель", "Modell", "modèle"],
+ mcSlim:["alex · slim arms", "alex · brazos finos", "alex · тонкие руки", "alex · schmale Arme", "alex · bras fins"],
+ mcClassic:["steve · classic arms", "steve · brazos clásicos", "steve · классические руки", "steve · klassische Arme", "steve · bras classiques"],
+ mcCapes:["capes", "capas", "плащи", "Umhänge", "capes"],
+ mcServer:["favorite server", "servidor favorito", "любимый сервер", "Lieblingsserver", "serveur favori"],
+ mcPreview:["skin preview", "vista previa de la skin", "предпросмотр скина", "Skin-Vorschau", "aperçu du skin"],
+ mcCopy:["copy", "copiar", "копировать", "kopieren", "copier"],
+ mcCopied:["copied", "copiado", "скопировано", "kopiert", "copié"],
+ mcCopyFail:["failed", "falló", "не удалось", "fehlgeschlagen", "échec"],
+ mcPause:["pause", "pausar", "пауза", "pausieren", "pause"],
+ mcRotate:["rotate", "girar", "вращать", "drehen", "pivoter"],
+ mcNoCapes:["no official capes on this account", "esta cuenta no tiene capas oficiales", "на этом аккаунте нет официальных плащей", "dieses Konto hat keine offiziellen Umhänge", "aucune cape officielle sur ce compte"],
+ mcNoServer:["no favorite server set", "sin servidor favorito", "любимый сервер не задан", "kein Lieblingsserver festgelegt", "aucun serveur favori défini"],
+ mcNoCape:["no cape", "sin capa", "без плаща", "kein Umhang", "sans cape"],
+ mcCapeOfficial:["official cape", "capa oficial", "официальный плащ", "offizieller Umhang", "cape officielle"],
+ mcCapeWord:["cape", "capa", "плащ", "Umhang", "cape"],
+ mcEquipped:["equipped", "equipada", "надет", "angelegt", "équipée"],
+ mcFront:["front", "frente", "спереди", "vorne", "face"],
+ mcSide:["side", "lado", "сбоку", "seitlich", "côté"],
+ mcBack:["back", "espalda", "сзади", "hinten", "dos"],
+ mcView:["view", "vista", "вид", "Ansicht", "vue"],
+ mcErrProfile:["minecraft profile unavailable right now", "el perfil de minecraft no está disponible ahora", "профиль minecraft сейчас недоступен", "Minecraft-Profil ist gerade nicht verfügbar", "le profil minecraft est indisponible pour le moment"],
+ mcNoSkin:["no skin texture on this account", "esta cuenta no tiene textura de skin", "на этом аккаунте нет текстуры скина", "dieses Konto hat keine Skin-Textur", "aucune texture de skin sur ce compte"],
+ mc3dFail:["3d viewer unavailable on this device", "el visor 3d no está disponible en este dispositivo", "3D-просмотр недоступен на этом устройстве", "3D-Ansicht auf diesem Gerät nicht verfügbar", "visionneuse 3d indisponible sur cet appareil"],
+ mcCanvas:["3d model of the minecraft skin, drag to rotate", "modelo 3d de la skin de minecraft, arrastra para girar", "3D-модель скина minecraft, перетащите, чтобы повернуть", "3D-Modell des Minecraft-Skins, zum Drehen ziehen", "modèle 3d du skin minecraft, fais glisser pour tourner"],
 };
 const $ = s => document.querySelector(s);
 const store = { get: k => { try { return localStorage.getItem(k); } catch(e){ return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch(e){} } };
@@ -81,8 +120,6 @@ function applyStaticText(){
   document.querySelectorAll("[data-i18n-title]").forEach(e => e.title = tr(e.dataset.i18nTitle));
 }
 applyStaticText();
-const io = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold:.12}) : null;
-document.querySelectorAll(".rv").forEach(e => io ? io.observe(e) : e.classList.add("in"));
 let conn = CONFIG.discordUserId ? "connecting" : "notConfigured", pres = null;
 let apiNow = null, apiNowAt = 0;
 
@@ -210,11 +247,6 @@ $("#av").onerror = e => { avBad = e.target.getAttribute("src"); e.target.hidden 
 
 const fmt = n => isFinite(n) ? Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0") : "0:00";
 
-let ttT;
-$("#theme").onclick = () => { const h = document.documentElement, n = h.dataset.theme === "dark" ? "light" : "dark";
-  clearTimeout(ttT); h.classList.add("tt"); h.dataset.theme = n; ttT = setTimeout(() => h.classList.remove("tt"), 280);
-  try { localStorage.setItem("theme", n); } catch(e){} metaTheme(); };
-const metaTheme = () => $("meta[name=theme-color]").content = document.documentElement.dataset.theme === "dark" ? "#080808" : "#F6F5F2";
 const lw = $("#langwrap"), lb = $("#lang"), lm = $("#lang-menu"), lo = [...lm.children]; let act = 0;
 function syncLang(){ $("#lang-cur").textContent = lang.toUpperCase(); lo.forEach(o => o.setAttribute("aria-selected", o.dataset.lang === lang)); }
 function setLang(c){ if (!LANGS.includes(c)) return; lang = c; try { localStorage.setItem("lang", lang); } catch(e){} applyLang(); }
@@ -236,7 +268,8 @@ lm.addEventListener("focusout", e => { if (!lw.contains(e.relatedTarget)) closeL
 function applyLang(){
   syncLang(); applyStaticText();
   $("#l-body").textContent = CONFIG.dedicationMessage || tr("dedication");
-  renderPresence(); renderHistoryState();
+  renderPresence(); renderHistoryState(); refreshDates();
+  [window.mcRefresh, window.deskRefresh].forEach(f => { try { f && f(); } catch(e){} });
 }
 const dlg = $("#letter");
 $("#secret").onclick = e => { const b = e.currentTarget; b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); dlg.showModal(); vidPlay(); }; $("#close").onclick = () => dlg.close();
@@ -247,21 +280,8 @@ const vidPlay = () => { try { const p = vid.play && vid.play(); if (p && p.catch
 dlg.addEventListener("close", vidStop);
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const layers = [{n:34,s:[1,1.5],k:.015,d:160},{n:22,s:[1.5,2.2],k:.04,d:110},{n:9,s:[2.4,3.4],k:.09,d:80}].map(L => {
-  const l = document.createElement("div"), d = document.createElement("div"); l.className = "sl"; d.className = "sd"; d.style.setProperty("--dd", L.d + "s"); l.appendChild(d);
-  const groups = still ? [] : [0, 1, 2, 3].map(g => { const t = document.createElement("div"); t.className = "tg"; t.style.setProperty("--t", 3.2 + g * 1.7 + Math.random() * 1.5 + "s"); t.style.setProperty("--dl", -Math.random() * 8 + "s"); d.appendChild(t); return t; });
-  for (let i = 0; i < L.n; i++){ const e = document.createElement("i"), z = L.s[0] + Math.random() * (L.s[1] - L.s[0]);
-    e.style.cssText = `left:${Math.random()*100}%;top:${Math.random()*100}%;width:${z}px;height:${z}px;opacity:${.25+Math.random()*.65}`;
-    (Math.random() < .45 && groups.length ? groups[Math.floor(Math.random() * groups.length)] : d).appendChild(e); }
-  $("#stars").appendChild(l); return { l, k: L.k };
-});
-let mx = 0, raf = 0;
-const par = () => { raf = 0; layers.forEach(({l, k}) => l.style.transform = `translate3d(${-mx*k*80}px,${-scrollY*k}px,0)`); };
-const req = () => raf || (raf = requestAnimationFrame(par));
-if (!still){ addEventListener("scroll", req, {passive:true});
-  addEventListener("pointermove", e => { if (e.pointerType === "mouse"){ mx = e.clientX / innerWidth - .5; req(); } }, {passive:true}); }
 if (still) document.querySelectorAll("animateMotion").forEach(a => a.remove());
-document.addEventListener("visibilitychange", () => { const h = document.hidden; document.documentElement.classList.toggle("paused", h); document.querySelectorAll("svg").forEach(v => h ? v.pauseAnimations() : v.unpauseAnimations()); });
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("paused", document.hidden));
 try { localStorage.setItem("seen", "1"); } catch(e){}
 const hist = $("#hist"), histSec = $("#history"), histMsg = $("#hist-msg"), dots = $("#car-dots"), cPrev = $("#car-prev"), cNext = $("#car-next"); let histKey = "", histState = "loading", histBusy = false, cur = 0;
 const cards = () => [...hist.children];
@@ -291,6 +311,11 @@ function renderHistoryState(){
   histMsg.textContent = m; histMsg.hidden = !m; hist.hidden = histState !== "ok"; dots.hidden = histState !== "ok" || cards().length < 2; histSec.hidden = false; histSec.dataset.s = histState;
   $("#car-prev").parentNode.hidden = histState !== "ok"; carState();
 }
+function whenText(iso){
+  const d = new Date(iso); if (!iso || isNaN(d)) return "";
+  try { return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d); } catch(e){ return d.toISOString().slice(0, 16).replace("T", " "); }
+}
+function refreshDates(){ hist.querySelectorAll("time[datetime]").forEach(t => { t.textContent = whenText(t.getAttribute("datetime")); t.title = tr("playedAt"); }); }
 function histCard(i){
   const li = document.createElement("li"), a = document.createElement("a"), cv = document.createElement("div"), t = document.createElement("strong"), r = document.createElement("span"), m = document.createElement("span");
   if (i.url){ a.href = i.url; a.target = "_blank"; a.rel = "noopener"; a.setAttribute("data-i18n-title", "openSpotify"); a.title = tr("openSpotify"); }
@@ -301,7 +326,9 @@ function histCard(i){
   if (d){ const ds = document.createElement("b"); ds.textContent = d; ds.setAttribute("data-i18n-title", "duration"); ds.title = tr("duration"); m.appendChild(ds); }
   if (al){ const alb = document.createElement("em"); alb.textContent = al; m.appendChild(alb); }
   m.hidden = !d && !al;
-  a.append(cv, t, r, m); li.appendChild(a); return li;
+  a.append(cv, t, r, m);
+  if (i.playedAt && !isNaN(new Date(i.playedAt))){ const tm = document.createElement("time"); tm.className = "pa mono"; tm.setAttribute("datetime", i.playedAt); tm.textContent = whenText(i.playedAt); tm.title = tr("playedAt"); a.appendChild(tm); }
+  li.appendChild(a); return li;
 }
 function renderHistory(items){
   histState = items.length ? "ok" : "empty";
@@ -323,11 +350,4 @@ async function loadHistory(){ if (document.hidden || histBusy) return; histBusy 
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ if (histState !== "ok") loadHistory(); else startHistory(); loadProfile(); } });
 const startHistory = () => { clearInterval(histT); loadHistory(); histT = setInterval(loadHistory, 15000); };
 renderHistoryState(); startHistory(); loadProfile();
-[metaTheme, applyLang, connect].forEach(f => { try { f(); } catch(e){ console.error(e); } });
-
-if (typeof IntersectionObserver !== "undefined") {
-  const links = [...document.querySelectorAll("nav a")];
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.toggleAttribute("aria-current", a.hash === "#" + e.target.id)); }), { rootMargin: "-45% 0px -50% 0px" });
-  ["home", "about", "minecraft", "history"].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
-  [["#home", ".orbit"], ["#about", ".geo"]].forEach(([k, v]) => { const sec = document.querySelector(k), svgs = [...document.querySelectorAll(v)].filter(x => x.pauseAnimations); if (sec && svgs.length) new IntersectionObserver(([e]) => svgs.forEach(x => e.isIntersecting ? x.unpauseAnimations() : x.pauseAnimations())).observe(sec); });
-}
+[applyLang, connect].forEach(f => { try { f(); } catch(e){ console.error(e); } });

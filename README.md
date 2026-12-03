@@ -1,3 +1,13 @@
+# whoismatheo — Return V2
+
+Entorno de escritorio personal (estilo macOS): barra superior, ventanas flotantes (arrastrables, redimensionables, cerrar/zoom), fondo de montañas ilustrado en capas y tres temas (**Dark** por defecto, **Light**, **System**). En móvil (< 1100 px) no es el escritorio reducido: pantalla inicial con la lista de secciones y cada sección abre un panel a pantalla completa con botón «atrás» (usa el historial del navegador: `#about`, `#discord`, `#minecraft`, `#music`).
+
+**Qué cambió respecto a V1:** solo la capa visual y de navegación (`index.html`, `style.css` —ahora un único CSS, `entry.css` se fusionó—, `desktop.js` nuevo). `script.js` conserva Lanyard, sincronización, historial, traducciones y la carta; se le quitaron las estrellas/paralaje y el interruptor de tema (ahora en `desktop.js`) y se añadió la fecha/hora de cada reproducción (`playedAt` de `/api/recent`). `minecraft.js` ahora traduce sus textos a los 5 idiomas. **No se tocó nada de `api/`**, ni variables de entorno, ni datos.
+
+Pruebas V2: `node tests/client.test.js`, `node tests/api.test.js` y, en navegador real con Playwright (datos simulados): `python3 tests/e2e/v2_check.py [carpeta_capturas]`.
+
+---
+
 # whoismatheo
 
 Web estática (HTML/CSS/JS, sin build ni dependencias) + funciones serverless de Vercel en `api/`.
@@ -15,14 +25,14 @@ Los ajustes visibles están al principio de `script.js` (`CONFIG`). Los cinco id
 
 | Parte | Archivos |
 |---|---|
-| Web | `index.html`, `style.css`, `script.js` |
+| Web | `index.html`, `style.css`, `script.js` (presencia, música, i18n, carta), `desktop.js` (temas, ventanas, paneles móviles), `minecraft.js`, `entry.js` + `entry-art.js` (pantalla TAP TO ENTER) |
 | Ícono de la pestaña | `assets/favicon.png` (respaldo) + tu avatar de Discord en vivo (`script.js`, `setFavicon`) |
 | Perfil público de Discord | `api/profile.js` → `GET /api/profile` |
 | Historial "Recently Played" | `api/recent.js` → `GET /api/recent` |
 | Registro opcional sin visitas | `api/track.js` → `GET /api/track` (protegido, 404 si no lo activas) |
 | Utilidades | `api/_lib/` (`lanyard.js`, `history.js`, `storage.js`, `sync.js`, `badges.js`, `http.js`; el `_` evita que sean rutas públicas) |
 | Seguridad / Vercel | `vercel.json`, `.gitignore`, `.vercelignore`, `.env.example` |
-| Pruebas (no se despliegan) | `tests/api.test.js`, `tests/client.test.js` |
+| Pruebas (no se despliegan) | `tests/api.test.js`, `tests/client.test.js`, `tests/e2e/v2_check.py` |
 
 ## Qué información de Discord se puede obtener (y cuál no)
 
@@ -108,14 +118,14 @@ Yo no puedo consultar tu producción, así que no he podido confirmar cuál de e
 ## Pruebas
 
 ```
-node tests/api.test.js      # 34 pruebas: Lanyard, API de Discord y Redis SIMULADOS (registro, deduplicación, límite de 10, orden,
+node tests/api.test.js      # 38 pruebas: Lanyard, API de Discord y Redis SIMULADOS (registro, deduplicación, límite de 10, orden,
                             # persistencia tras "reiniciar", errores de red, datos incompletos, seguridad, ausencia de código de Spotify API)
-node tests/client.test.js   # 28 pruebas: script.js con DOM y WebSocket simulados (canción desde Discord, banner, insignias, carrusel,
+node tests/client.test.js   # 30 pruebas: script.js con DOM y WebSocket simulados (canción desde Discord, banner, insignias, carrusel,
                             # 5 idiomas, estados vacío/error)
 ```
 Son pruebas **automatizadas y offline con mocks**. No demuestran que tu cuenta real funcione.
 
-Opcional, en navegador real (Chromium con Playwright, datos simulados, sin red ni cuenta): `python3 tests/e2e/layout_check.py demo` carga la web en EN/FR/RU a 320–1280 px, comprueba que no hay desplazamiento horizontal ni elementos fuera de pantalla, y guarda capturas en `tests/e2e/out/`. Requiere `pip install playwright && playwright install chromium`.
+Opcional, en navegador real (Chromium con Playwright, datos simulados, sin red ni cuenta): `python3 tests/e2e/v2_check.py` comprueba escritorio (ventanas, arrastrar, cerrar/reabrir, temas Dark/Light/System), pantalla de entrada, móvil a 320/360/390 px (lista, paneles a pantalla completa, botón atrás, sin desplazamiento horizontal), idioma, movimiento reducido, y guarda capturas. Requiere `pip install playwright && playwright install chromium`.
 
 ## Probarlo desde tu teléfono Android (después de desplegar una vista previa)
 
@@ -134,7 +144,7 @@ Opcional, en navegador real (Chromium con Playwright, datos simulados, sin red n
 - Sesiones privadas de Spotify no se ocultan en Discord si la actividad está visible; si la ocultas en Discord, no se detecta.
 
 ## Despliegue en Vercel
-Raíz del repo: `index.html`, `style.css`, `script.js`, `api/`, `assets/`, `vercel.json`. Framework "Other", sin build command. `api/` usa el runtime Node por defecto (sin `package.json` ni dependencias). Cada push a la rama de producción redespliega: **no hagas merge hasta haber probado la vista previa**.
+Raíz del repo: `index.html`, `style.css`, `script.js`, `desktop.js`, `minecraft.js`, `entry.js`, `entry-art.js`, `api/`, `assets/`, `vercel.json`. Framework "Other", sin build command. `api/` usa el runtime Node por defecto (sin `package.json` ni dependencias). Cada push a la rama de producción redespliega: **no hagas merge hasta haber probado la vista previa**.
 
 ## Dedicatoria, avatar y carrusel (v11)
 

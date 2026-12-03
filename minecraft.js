@@ -5,10 +5,12 @@
   const LIB = "https://cdn.jsdelivr.net/npm/skinview3d@3.1.0/bundles/skinview3d.bundle.js";
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
-  let viewer = null, data = null, started = false;
+  const L = k => (typeof tr === "function" ? tr(k) : k);
+  let paint = () => {};
+  let viewer = null, data = null, started = false, stKey = "mcStateIdle", noteKey = "";
 
-  const state = t => { $("#mc-state").textContent = t; };
-  const note = t => { const m = $("#mc-msg"); m.textContent = t; m.hidden = !t; };
+  const state = k => { stKey = k; $("#mc-state").textContent = L(k); };
+  const note = k => { noteKey = k; const m = $("#mc-msg"); m.textContent = k ? L(k) : ""; m.hidden = !k; };
 
   const load = async () => {
     try { const c = JSON.parse(sessionStorage.getItem("mc4") || "null"); if (c && Date.now() - c.t < 6e4) return c.v; } catch (e) {}
@@ -30,40 +32,41 @@
   const info = d => {
     $("#mc-name").textContent = d.name;
     $("#mc-uuid").textContent = d.uuid;
-    $("#mc-model").textContent = d.skin ? (d.skin.model === "slim" ? "alex · slim arms" : "steve · classic arms") : "unavailable";
+    $("#mc-model").textContent = d.skin ? L(d.skin.model === "slim" ? "mcSlim" : "mcClassic") : L("unavailable");
   };
 
   const copy = () => {
     const b = $("#mc-copy");
-    const done = t => { b.textContent = t; setTimeout(() => { b.textContent = "copy"; }, 1400); };
-    navigator.clipboard.writeText(data.uuid).then(() => done("copied"), () => done("failed"));
+    const done = k => { b.textContent = L(k); setTimeout(() => { b.textContent = L("mcCopy"); }, 1400); };
+    try { navigator.clipboard.writeText(data.uuid).then(() => done("mcCopied"), () => done("mcCopyFail")); } catch (e) { done("mcCopyFail"); }
   };
 
+  const capeLabel = c => (c.label && c.label !== "equipped" ? c.label + " · " + L("mcCapeWord") : L("mcCapeOfficial")) + (c.active ? " (" + L("mcEquipped") + ")" : "");
   const capes = async d => {
     const box = $("#mc-capes");
     box.replaceChildren();
-    if (!d.capes.length) { box.appendChild(el("p", "mc-none mono", "no official capes on this account")); return; }
+    if (!d.capes.length) { box.appendChild(el("p", "mc-none mono", L("mcNoCapes"))); return; }
     const mk = (label, img, apply) => {
-      const b = el("button", "mc-cape"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.setAttribute("aria-pressed", "false");
+      const b = el("button", "mc-cape"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.dataset.i = String(box.children.length); b.setAttribute("aria-pressed", "false");
       if (img) { const i = el("img"); i.src = img; i.alt = ""; i.width = 10; i.height = 16; b.appendChild(i); } else b.appendChild(el("span", "mc-x", "∅"));
       b.onclick = async () => { box.querySelectorAll(".mc-cape").forEach(x => x.setAttribute("aria-pressed", String(x === b))); if (!viewer) return; try { await apply(); } catch (e) {} previews(); };
       box.appendChild(b); return b;
     };
-    const none = mk("no cape", null, () => viewer.resetCape());
+    const none = mk(L("mcNoCape"), null, () => viewer.resetCape());
     const faces = await Promise.all(d.capes.map(c => face(c.data)));
-    const made = d.capes.map((c, i) => mk((c.label && c.label !== "equipped" ? c.label + " cape" : "official cape") + (c.active ? " (equipped)" : ""), faces[i], () => viewer.loadCape(c.data)));
+    const made = d.capes.map((c, i) => mk(capeLabel(c), faces[i], () => viewer.loadCape(c.data)));
     (made.find((_, i) => d.capes[i].active) || none).setAttribute("aria-pressed", "true");
   };
 
   const server = s => {
     const box = $("#mc-server");
     box.replaceChildren();
-    if (!s) { box.appendChild(el("p", "mc-none mono", "no favorite server set"));  return; }
+    if (!s) { box.appendChild(el("p", "mc-none mono", L("mcNoServer"))); return; }
     if (s.icon) { const i = el("img", "mc-icon"); i.src = s.icon; i.alt = ""; i.width = 48; i.height = 48; i.onerror = () => i.remove(); box.appendChild(i); }
     const t = el("div", "mc-srv-t");
     t.appendChild(el("strong", "", s.name));
     if (s.address) t.appendChild(el("span", "mono", s.address));
-    t.appendChild(el("span", "mc-sub mono", "favorite server"));
+    t.appendChild(el("span", "mc-sub mono", L("mcServer")));
     box.appendChild(t);
   };
 
@@ -73,12 +76,13 @@
     box.replaceChildren();
     const keep = viewer.autoRotate, y = viewer.playerWrapper.rotation.y;
     viewer.autoRotate = false;
-    ["front", "side", "back", "side"].forEach((lbl, i) => {
+    ["mcFront", "mcSide", "mcBack", "mcSide"].forEach((k, i) => {
+      const lbl = L(k);
       viewer.playerWrapper.rotation.y = i * Math.PI / 2;
       viewer.render();
       const c = el("canvas"), src = viewer.canvas, w = 96, h = Math.round(96 * src.height / src.width);
       c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);
-      const f = el("figure", "mc-shot"); const im = el("img"); im.width = w; im.height = h; im.src = c.toDataURL(); im.alt = lbl + " view"; f.append(im, el("figcaption", "mono", lbl));
+      const f = el("figure", "mc-shot"); const im = el("img"); im.width = w; im.height = h; im.src = c.toDataURL(); im.alt = lbl + " · " + L("mcView"); f.append(im, el("figcaption", "mono", lbl));
       box.appendChild(f);
     });
     viewer.playerWrapper.rotation.y = y;
@@ -97,14 +101,15 @@
     const eq = data.capes.find(c => c.active);
     if (eq) await viewer.loadCape(eq.data);
     const side = host.parentElement.querySelector(".mc-side"), wide = matchMedia("(min-width: 768px)");
-    const lock = () => { host.style.height = ""; if (wide.matches && side) host.style.height = Math.max(420, Math.round(side.getBoundingClientRect().height)) + "px"; };
+    const lock = () => { host.style.height = ""; const cols = getComputedStyle(host.parentElement).gridTemplateColumns.trim().split(/\s+/).length; if (side && cols > 1) host.style.height = Math.max(340, Math.round(side.getBoundingClientRect().height)) + "px"; };
     let lt = 0;
     addEventListener("resize", () => { clearTimeout(lt); lt = setTimeout(lock, 150); });
     new ResizeObserver(() => { if (host.clientWidth) viewer.setSize(host.clientWidth, host.clientHeight); }).observe(host);
+    new ResizeObserver(() => { clearTimeout(lt); lt = setTimeout(lock, 120); }).observe(host.parentElement);
     new IntersectionObserver(([e]) => { viewer.renderPaused = !e.isIntersecting; }).observe(host);
     addEventListener("pagehide", () => viewer.dispose());
     const rot = $("#mc-rot");
-    const paint = () => { rot.textContent = viewer.autoRotate ? "pause" : "rotate"; rot.setAttribute("aria-pressed", String(!viewer.autoRotate)); };
+    paint = () => { rot.textContent = L(viewer.autoRotate ? "mcPause" : "mcRotate"); rot.setAttribute("aria-pressed", String(!viewer.autoRotate)); };
     rot.onclick = () => { viewer.autoRotate = !viewer.autoRotate; paint(); };
     rot.hidden = false;
     paint();
@@ -117,14 +122,23 @@
     started = true;
     state("loading");
     let d;
-    try { d = await load(); } catch (e) { state("unavailable"); note("minecraft profile unavailable right now"); return; }
+    try { d = await load(); } catch (e) { state("unavailable"); note("mcErrProfile"); return; }
     data = d;
     info(d); server(d.server); capes(d); $("#mc-copy").onclick = copy;
-    if (!d.skin) { state("online"); note("no skin texture on this account"); return; }
+    if (!d.skin) { state("online"); note("mcNoSkin"); return; }
     try { await lib(); await view(); state("online"); note(""); }
-    catch (e) { state("online"); note("3d viewer unavailable on this device"); }
+    catch (e) { state("online"); note("mc3dFail"); }
   };
 
+  window.mcRefresh = () => {
+    state(stKey); note(noteKey);
+    if (!data) return;
+    info(data); $("#mc-copy").textContent = L("mcCopy");
+    const caps = $("#mc-capes");
+    if (!data.capes.length) caps.querySelector(".mc-none") && (caps.querySelector(".mc-none").textContent = L("mcNoCapes"));
+    else [...caps.children].forEach((b, i) => { const l = i === 0 ? L("mcNoCape") : capeLabel(data.capes[i - 1]); b.title = l; b.setAttribute("aria-label", l); });
+    server(data.server); previews(); paint();
+  };
   if ("IntersectionObserver" in window) new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); start(); } }, { rootMargin: "500px 0px" }).observe(root);
   else start();
 })();
