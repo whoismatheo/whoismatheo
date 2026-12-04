@@ -60,43 +60,49 @@
   /* ---------- windows ---------- */
   const NAMES = ["discord", "about", "minecraft", "music"], mq = matchMedia("(min-width: 1100px)");
   const el = {}; NAMES.forEach(n => { el[n] = document.getElementById(n); });
-  // default layout as fractions of the work area (x, y, w, h): asymmetric, overlapping, different sizes
-  const DEF = { discord: [.03, .09, .28, .84], about: [.255, .15, .27, .34], minecraft: [.62, .07, .35, .74], music: [.30, .52, .34, .44] };
-  const MIN_W = 320, MIN_H = 220, KEY = "wm31";
-  let st = {}, z = 10, focus = null, mb = 44;
-  function load() {
-    let saved = {}; try { saved = JSON.parse(store.get(KEY) || "{}") || {}; } catch (e) {}
-    NAMES.forEach((n, i) => {
-      const s = saved[n], d = DEF[n], ok = s && [s.x, s.y, s.w, s.h].every(v => typeof v === "number" && isFinite(v));
-      st[n] = { x: ok ? s.x : d[0], y: ok ? s.y : d[1], w: ok ? s.w : d[2], h: ok ? s.h : d[3], vis: "open", max: false, z: i + 1 };
-    });
+  // initial geometry as fractions of the work area (x, y, w, h). d = desktop, p = phone portrait, l = phone landscape
+  const LAYOUTS = {
+    d: { discord: [.03, .09, .28, .84], about: [.255, .15, .27, .34], minecraft: [.62, .07, .35, .74], music: [.30, .52, .34, .44], z: ["discord", "about", "minecraft", "music"], focus: "about" },
+    p: { about: [.04, .025, .76, .27], discord: [.2, .2, .76, .40], minecraft: [.04, .385, .82, .36], music: [.14, .625, .82, .36], z: ["about", "discord", "minecraft", "music"], focus: "music" },
+    l: { about: [.02, .05, .36, .78], discord: [.2, .1, .34, .84], minecraft: [.46, .04, .3, .9], music: [.62, .12, .36, .82], z: ["about", "discord", "minecraft", "music"], focus: "music" }
+  };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const layoutOf = () => mq.matches ? "d" : innerWidth > innerHeight * 1.15 ? "l" : "p";
+  let lay = layoutOf(), geo = {}, st = {}, z = 10, focus = null, mb = 40;
+  const minSize = () => lay === "d" ? [320, 220] : [Math.min(240, innerWidth - 8), 150];
+  function ensure(l) {
+    if (geo[l]) return;
+    let saved = {}; try { saved = JSON.parse(store.get("wm32-" + l) || "{}") || {}; } catch (e) {}
+    geo[l] = {};
+    NAMES.forEach(n => { const s = saved[n], d = LAYOUTS[l][n], ok = s && [s.x, s.y, s.w, s.h].every(v => typeof v === "number" && isFinite(v)); geo[l][n] = ok ? { x: s.x, y: s.y, w: s.w, h: s.h } : { x: d[0], y: d[1], w: d[2], h: d[3] }; });
   }
-  const save = () => store.set(KEY, JSON.stringify(Object.fromEntries(NAMES.map(n => [n, { x: st[n].x, y: st[n].y, w: st[n].w, h: st[n].h }]))));
-  const area = () => { mb = ($(".menubar") || { offsetHeight: 44 }).offsetHeight; return { W: innerWidth, H: innerHeight - mb, top: mb }; };
+  const save = () => store.set("wm32-" + lay, JSON.stringify(geo[lay]));
+  const area = () => { mb = ($(".menubar") || { offsetHeight: 40 }).offsetHeight; return { W: innerWidth, H: innerHeight - mb, top: mb }; };
+  function rect(n) {
+    const a = area(), g = geo[lay][n], [mw, mh] = minSize();
+    if (st[n].max) { const m = lay === "d" ? 12 : 0; return { x: m, y: a.top + m, w: a.W - 2 * m, h: a.H - 2 * m }; }
+    const w = clamp(g.w * a.W, Math.min(mw, a.W), a.W), h = clamp(g.h * a.H, Math.min(mh, a.H), a.H);
+    return { x: clamp(g.x * a.W, 0, a.W - w), y: a.top + clamp(g.y * a.H, 0, a.H - h), w, h };
+  }
   function place(n) {
-    const a = area(), s = st[n], e = el[n]; let x, y, w, h;
-    if (s.max) { x = 12; y = a.top + 12; w = a.W - 24; h = a.H - 24; }
-    else {
-      w = Math.max(MIN_W, Math.min(a.W - 16, s.w * a.W)); h = Math.max(MIN_H, Math.min(a.H - 16, s.h * a.H));
-      x = Math.max(-w + 120, Math.min(a.W - 120, s.x * a.W)); y = Math.max(a.top, Math.min(innerHeight - 48, a.top + s.y * a.H));
-    }
-    e.style.setProperty("--x", Math.round(x) + "px"); e.style.setProperty("--y", Math.round(y) + "px");
-    e.style.setProperty("--w", Math.round(w) + "px"); e.style.setProperty("--h", Math.round(h) + "px");
+    const r = rect(n), e = el[n];
+    e.style.setProperty("--x", Math.round(r.x) + "px"); e.style.setProperty("--y", Math.round(r.y) + "px");
+    e.style.setProperty("--w", Math.round(r.w) + "px"); e.style.setProperty("--h", Math.round(r.h) + "px");
   }
   function render() {
-    const desk = mq.matches;
-    root.dataset.mode = desk ? "desktop" : "mobile";
+    const desk = mq.matches, nl = layoutOf(); if (nl !== lay) { lay = nl; ensure(lay); }
+    root.dataset.mode = desk ? "desktop" : "mobile"; root.dataset.layout = lay;
     NAMES.forEach(n => {
-      const e = el[n], s = st[n], shown = s.vis !== "closed" && (desk ? s.vis === "open" : true);
+      const e = el[n], s = st[n];
       if (!e.classList.contains("winout")) e.dataset.state = s.vis;
       e.classList.toggle("focus", focus === n && s.vis === "open");
       e.classList.toggle("max", s.max && s.vis === "open");
-      e.style.zIndex = desk ? s.z : "";
-      if (desk && shown) place(n);
+      e.style.zIndex = s.z;
+      place(n);
     });
-    const dock = $("#dock"); let anyMin = false;
-    $$("#dock [data-win-link]").forEach(a => { const m = st[a.dataset.winLink].vis === "min"; a.hidden = !m; anyMin = anyMin || m; });
-    if (dock) dock.hidden = !anyMin || !desk;
+    const dock = $("#dock"); let any = false;
+    $$("#dock [data-win-link]").forEach(a => { const v = st[a.dataset.winLink].vis, m = desk ? v === "min" : v !== "open"; a.hidden = !m; any = any || m; });
+    if (dock) dock.hidden = !any;
     $$("[data-win-link]").forEach(a => { const n = a.dataset.winLink; a.dataset.st = st[n].vis; if (focus === n && st[n].vis === "open") a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   }
   function raise(n) { if (st[n].z === z && focus === n) return; focus = n; st[n].z = ++z; render(); }
@@ -104,21 +110,19 @@
   function setVis(n, vis) {
     const e = el[n], s = st[n];
     if (s.vis === vis) return;
-    const leaving = vis !== "open" && s.vis === "open" && !calm && !(vis === "min" && !mq.matches);
     const commit = () => { e.classList.remove("winout"); s.vis = vis; if (vis !== "open") s.max = false; if (focus === n && vis !== "open") focus = null; render(); };
-    if (leaving) { e.classList.add("winout"); setTimeout(commit, 170); } else commit();
+    if (vis !== "open" && s.vis === "open" && !calm) { e.classList.add("winout"); setTimeout(commit, 170); } else commit();
   }
-  function openWin(n, scroll) {
+  function openWin(n) {
     if (!NAMES.includes(n)) return;
     const was = st[n].vis !== "open"; st[n].vis = "open"; el[n].classList.remove("winout"); focus = null; raise(n); if (was) pop(n);
-    if (!mq.matches && scroll) { try { el[n].scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" }); } catch (e) { el[n].scrollIntoView(); } }
   }
   document.addEventListener("click", e => {
     const a = e.target.closest && e.target.closest("[data-win-link]"); if (!a) return;
-    e.preventDefault(); const n = a.dataset.winLink; openWin(n, true);
+    e.preventDefault(); const n = a.dataset.winLink; openWin(n);
     try { history.replaceState(null, "", "#" + n); } catch (er) {}
   });
-  addEventListener("hashchange", () => { const n = location.hash.slice(1); if (NAMES.includes(n)) openWin(n, true); });
+  addEventListener("hashchange", () => { const n = location.hash.slice(1); if (NAMES.includes(n)) openWin(n); });
   NAMES.forEach(n => {
     const e = el[n], bar = e.querySelector(".wbar"), res = e.querySelector(".wres");
     e.addEventListener("pointerdown", () => { if (st[n].vis === "open") raise(n); }, true);
@@ -134,22 +138,23 @@
     let g = null, raf = 0, lx = 0, ly = 0;
     const frame = () => {
       raf = 0; if (!g) return;
-      const dx = lx - g.px, dy = ly - g.py, a = g.a; let { x, y, w, h } = g.r;
-      if (g.mode === "move") { x = Math.max(-w + 120, Math.min(a.W - 120, x + dx)); y = Math.max(a.top, Math.min(innerHeight - 48, y + dy)); }
+      const dx = lx - g.px, dy = ly - g.py, a = g.a, [mw, mh] = g.min; let { x, y, w, h } = g.r;
+      const bottomLimit = a.top + a.H;
+      if (g.mode === "move") { x = clamp(x + dx, 0, a.W - w); y = clamp(y + dy, a.top, bottomLimit - h); }
       else {
         const d = g.d, right = g.r.x + g.r.w, bottom = g.r.y + g.r.h;
-        if (d.includes("e")) w = Math.max(MIN_W, Math.min(a.W - x, g.r.w + dx));
-        if (d.includes("s")) h = Math.max(MIN_H, Math.min(innerHeight - y, g.r.h + dy));
-        if (d.includes("w")) { w = Math.max(MIN_W, Math.min(right, g.r.w - dx)); x = right - w; }
-        if (d.includes("n")) { const ny = Math.max(a.top, Math.min(bottom - MIN_H, g.r.y + dy)); h = bottom - ny; y = ny; }
+        if (d.includes("e")) w = clamp(g.r.w + dx, mw, a.W - x);
+        if (d.includes("s")) h = clamp(g.r.h + dy, mh, bottomLimit - y);
+        if (d.includes("w")) { w = clamp(g.r.w - dx, mw, right); x = right - w; }
+        if (d.includes("n")) { const ny = clamp(g.r.y + dy, a.top, bottom - mh); h = bottom - ny; y = ny; }
       }
       g.cur = { x, y, w, h };
       e.style.setProperty("--x", Math.round(x) + "px"); e.style.setProperty("--y", Math.round(y) + "px");
       e.style.setProperty("--w", Math.round(w) + "px"); e.style.setProperty("--h", Math.round(h) + "px");
     };
     const begin = (ev, mode, d) => {
-      if (!mq.matches || st[n].max || ev.button > 0) return;
-      const r = e.getBoundingClientRect(); g = { mode, d, px: ev.clientX, py: ev.clientY, r: { x: r.left, y: r.top, w: r.width, h: r.height }, a: area(), id: ev.pointerId, src: ev.currentTarget };
+      if (st[n].max || ev.button > 0) return;
+      const r = e.getBoundingClientRect(); g = { mode, d, px: ev.clientX, py: ev.clientY, r: { x: r.left, y: r.top, w: r.width, h: r.height }, a: area(), min: minSize(), id: ev.pointerId, src: ev.currentTarget };
       lx = ev.clientX; ly = ev.clientY; g.src.setPointerCapture(ev.pointerId); e.classList.add("drag"); root.classList.add("dragging"); ev.preventDefault();
     };
     const move = ev => { if (!g || ev.pointerId !== g.id) return; lx = ev.clientX; ly = ev.clientY; if (!raf) raf = requestAnimationFrame(frame); };
@@ -157,7 +162,7 @@
       if (!g || (ev && ev.pointerId !== g.id)) return;
       if (raf) { cancelAnimationFrame(raf); frame(); }
       const c = g.cur, a = g.a; g = null; e.classList.remove("drag"); root.classList.remove("dragging");
-      if (c) { st[n].x = c.x / a.W; st[n].y = (c.y - a.top) / a.H; st[n].w = c.w / a.W; st[n].h = c.h / a.H; save(); }
+      if (c) { const q = geo[lay][n]; q.x = c.x / a.W; q.y = (c.y - a.top) / a.H; q.w = c.w / a.W; q.h = c.h / a.H; save(); }
     };
     bar.addEventListener("pointerdown", ev => { if (ev.target.closest("button")) return; begin(ev, "move"); });
     e.querySelectorAll(".wr, .wres").forEach(h => h.addEventListener("pointerdown", ev => begin(ev, "resize", h.dataset.d)));
@@ -167,9 +172,10 @@
   let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 80); });
   (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(render);
 
-  load();
+  ensure(lay);
+  NAMES.forEach(n => { st[n] = { vis: "open", max: false, z: 1 }; });
+  LAYOUTS[lay].z.forEach((n, i) => { st[n].z = i + 1; });
   const h0 = location.hash.slice(1);
-  focus = NAMES.includes(h0) ? h0 : "about"; st[focus].z = ++z;
+  focus = NAMES.includes(h0) ? h0 : LAYOUTS[lay].focus; st[focus].z = ++z;
   render();
-  if (NAMES.includes(h0) && !mq.matches) setTimeout(() => { try { el[h0].scrollIntoView({ block: "start" }); } catch (e) {} }, 60);
 })();

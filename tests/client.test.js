@@ -234,16 +234,19 @@ test("V2 themes: dark default, light, system; no flash (inline pre-paint script)
   assert(dsk.includes("prefers-color-scheme: dark") && dsk.includes('applyTheme("system"') && /MODES = \["dark", "light", "system"\]/.test(dsk), "System follows the OS and reacts to changes");
   assert(/return MODES\.includes\(v\) \? v : "dark"/.test(dsk), "dark is the fallback preference");
 });
-test("V2 desktop: four windows, mobile panels, safe areas, dvh, reduced motion, no stars/particles", () => {
+test("V3.2 desktop: four floating windows on every screen, safe areas, dvh, reduced motion, no stars/particles", () => {
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
   for (const id of ["about", "discord", "minecraft", "music"]) assert(new RegExp('<section class="win" id="' + id + '" data-win="' + id + '"').test(html), "window " + id);
   assert(/viewport-fit=cover/.test(html) && /env\(safe-area-inset-top\)/.test(css) && /env\(safe-area-inset-bottom\)/.test(css) && /100dvh/.test(css), "safe areas + dvh");
-  assert(/@media\(max-width:1099\.98px\)[^]*#space\{position:fixed;inset:0[^]*\.win\{position:relative[^]*\.win\.max\{position:fixed/.test(css), "mobile: windows stacked in a scrolling space, maximize = full screen");
+  const mob = css.slice(css.indexOf("small screens: the same floating desktop"), css.indexOf("shared content bits"));
+  assert(/\n\.win\{position:fixed;left:var\(--x/.test(css), "windows are floating (position:fixed) at every width, not only on desktop");
+  assert(!/\.win\{[^}]*position:relative/.test(mob) && !/flex-direction:column;gap:14px/.test(css) && !/\.win\.max\{position:fixed/.test(css), "mobile no longer stacks windows or turns them into full-screen panels");
+  assert(/@media\(pointer:coarse\)\{[^]*\.wr-n[^]*\.wres/.test(css), "larger touch grips on coarse pointers");
   assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(fs.readFileSync(path.join(root, "desktop.js"), "utf8")));
   assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css) && !/#stars/.test(code), "no stars");
   assert(/<svg class="mtn"/.test(html) && (html.match(/class="m m\d"/g) || []).length >= 5, "layered mountains");
   assert(!/purple|#?(8b5cf6|a855f7|7c3aed)/i.test(css), "no purple");
-  const dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8"); assert(/matchMedia\("\(min-width: 1100px\)"\)/.test(dsk) && /setPointerCapture/.test(dsk) && /if \(!mq\.matches/.test(dsk), "dragging only on desktop");
+  const dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8"); assert(/matchMedia\("\(min-width: 1100px\)"\)/.test(dsk) && /setPointerCapture/.test(dsk) && /requestAnimationFrame\(frame\)/.test(dsk) && !/if \(!mq\.matches \|\| st\[n\]\.max/.test(dsk), "pointer drag/resize (mouse + touch) with rAF on every screen size");
   assert(html.includes("i like sabrina carpenter") && !/<h1[^>]*>[^<]*sabrina/.test(html));
   assert(html.includes('id="secret"') && html.includes('id="letter"') && html.includes("assets/dedication.mp4") && html.includes('class="entry-btn"') && html.includes("tap to enter"));
 });

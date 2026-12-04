@@ -1,4 +1,8 @@
-# whoismatheo — V3.1
+# whoismatheo — V3.2
+
+**V3.2:** el móvil deja de ser una lista/pila de secciones. Hay un único gestor de ventanas (`desktop.js`) para todos los tamaños: ventanas `position:fixed` que se arrastran por la barra de título, se redimensionan (bordes y esquinas, agarres más grandes en pantallas táctiles), se superponen, cambian de foco con z-index y siempre quedan dentro del área visible. Tres disposiciones iniciales (escritorio, móvil vertical, móvil horizontal), guardadas por separado en `localStorage` (`wm32-d|p|l`) y recalculadas al girar o redimensionar. En móvil se oculta la fila de navegación; las ventanas cerradas o minimizadas se recuperan desde un dock inferior que solo aparece cuando hace falta. Sin `backdrop-filter` en móvil (rendimiento).
+
+## V3.1
 
 **V3.1:** arrastre con `requestAnimationFrame`, redimensión desde 4 bordes y 4 esquinas, sin selección de texto al arrastrar, identidad de perfil centrada (avatar y nombre de Discord, solo si hay datos), dock mínimo que solo aparece cuando hay ventanas minimizadas, banner de Discord con relleno de rayas cuando no hay imagen, tipografía de About Me, carrusel con portada central más pequeña y visor de Minecraft con cámara bloqueada al cambiar capa (`hold()` en `minecraft.js`).
 

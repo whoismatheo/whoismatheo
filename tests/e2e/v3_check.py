@@ -64,6 +64,16 @@ def check(name,ok,info=""):
     print(("  ok   " if ok else "  FAIL ")+name+(" — "+str(info) if (info and not ok) else ""))
     if not ok: fails.append(name)
 def box(pg,sel): return pg.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}}",sel)
+def wins(pg): return pg.evaluate("[...document.querySelectorAll('.win')].filter(w=>getComputedStyle(w).display!=='none').map(w=>{const r=w.getBoundingClientRect();return [w.id,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]})")
+def inside(pg,W,H): return all(x>=-0.5 and y>=38 and x+w<=W+0.5 and y+h<=H+0.5 for _,x,y,w,h in wins(pg)) and len(wins(pg))>0
+def overlaps(pg):
+    s=wins(pg); return any(not (a[1]+a[3]<=c[1] or c[1]+c[3]<=a[1] or a[2]+a[4]<=c[2] or c[2]+c[4]<=a[2]) for i,a in enumerate(s) for c in s[i+1:])
+def tap(cdp,x,y):
+    cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y}]}); cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+def touch_drag(cdp,x0,y0,x1,y1,steps=8):
+    cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x0,"y":y0}]})
+    for i in range(1,steps+1): cdp.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[{"x":x0+(x1-x0)*i/steps,"y":y0+(y1-y0)*i/steps}]})
+    cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
 def raise_win(pg,n):
     pt=pg.evaluate("n=>{const w=document.getElementById(n),b=w.querySelector('.wtitle').getBoundingClientRect(),r=w.querySelector('.wbar').getBoundingClientRect();for(let x=r.right-12;x>r.left+60;x-=8){const e=document.elementFromPoint(x,b.y+b.height/2);if(e&&w.contains(e)&&e.closest('.wbar'))return [x,b.y+b.height/2]}return null}",n)
     assert pt,"title bar of %s fully covered"%n
@@ -164,26 +174,57 @@ def main():
         check("desktop: no JS errors",not errs,errs[:4]); b.close()
         b,pg,errs=desktop(p,srv,1280,800)
         pg.click("#theme"); pg.click("[data-theme-set=light]"); pg.wait_for_timeout(500); pg.screenshot(path=OUT+"/desktop-light-1280x800.png"); b.close()
-        # mobile
-        for W in (320,360,390,430):
-            b,pg,errs=page(p,srv,W,844 if W>=390 else 700)
-            tag="mobile %d"%W
-            check(tag+": mobile mode, four windows in the DOM flow",pg.evaluate("document.documentElement.dataset.mode")=="mobile" and pg.evaluate("[...document.querySelectorAll('.win')].every(w=>getComputedStyle(w).display==='flex')"))
+        # laptop
+        b,pg,errs=desktop(p,srv,1366,768); r=pg.evaluate(OVER); check("1366x768: no console errors",not errs,errs[:3]); b.close()
+        # mobile: the same floating desktop, scaled
+        for W,H in ((320,640),(360,740),(390,844),(430,932)):
+            b,pg,errs=page(p,srv,W,H); tag="mobile %dx%d"%(W,H)
+            check(tag+": mobile layout, all four windows floating and open",pg.evaluate("document.documentElement.dataset.mode")=="mobile" and pg.evaluate("[...document.querySelectorAll('.win')].every(w=>getComputedStyle(w).display==='flex'&&getComputedStyle(w).position==='fixed')"))
+            check(tag+": windows overlap (not stacked sections)",overlaps(pg))
+            check(tag+": every window inside the viewport",inside(pg,W,H),wins(pg))
             r=pg.evaluate(OVER); check(tag+": no horizontal overflow",r["scrollW"]<=r["W"] and r["bodyW"]<=r["W"] and not r["over"],r)
-            check(tag+": window controls visible",pg.is_visible("#about .l.close") and pg.is_visible("#about .l.min") and pg.is_visible("#about .l.zoom"))
+            check(tag+": page itself does not scroll",pg.evaluate("document.documentElement.scrollHeight<=innerHeight+1"))
             pg.screenshot(path=OUT+"/mobile-%d-dark.png"%W)
-            pg.click("#about .l.min"); pg.wait_for_timeout(150); check(tag+": minimize collapses to its title bar",state(pg,"about")=="min" and not pg.is_visible("#about .wbody") and pg.is_visible("#about .wbar"))
-            pg.click(".mnav a[data-win-link=about]"); pg.wait_for_timeout(500); check(tag+": nav chip restores it",state(pg,"about")=="open" and pg.is_visible("#about .wbody"))
-            pg.click("#about .l.close"); pg.wait_for_timeout(300); check(tag+": close hides, chip marked closed",state(pg,"about")=="closed" and pg.get_attribute(".mnav a[data-win-link=about]","data-st")=="closed")
-            pg.click(".mnav a[data-win-link=about]"); pg.wait_for_timeout(300)
-            pg.click(".mnav a[data-win-link=minecraft]"); pg.wait_for_timeout(700)
-            m=box(pg,"#minecraft .mc-view"); check(tag+": minecraft viewer keeps 3:4 frame inside screen",abs(m["w"]/m["h"]-.75)<.02 and m["x"]>=0 and m["x"]+m["w"]<=W,m)
-            a=mcsize(pg); pg.screenshot(path=OUT+"/mobile-%d-minecraft-before.png"%W)
-            pg.locator("#mc-capes .mc-cape").nth(2).click(); pg.wait_for_timeout(200); c=mcsize(pg); check(tag+": cape change keeps viewer size",a==c,(a,c)); pg.screenshot(path=OUT+"/mobile-%d-minecraft-after.png"%W)
-            pg.click("#minecraft .l.zoom"); pg.wait_for_timeout(200); mx=box(pg,"#minecraft"); check(tag+": maximize fills screen under menubar",mx["w"]>=W-1 and mx["y"]>60,mx); pg.click("#minecraft .l.zoom")
-            if W in (360,390): 
-                pg.click("#theme"); pg.click("[data-theme-set=light]"); pg.wait_for_timeout(500); pg.evaluate("window.scrollTo(0,0);document.getElementById('space').scrollTo(0,0)"); pg.screenshot(path=OUT+"/mobile-%d-light.png"%W)
+            if W in (360,390):
+                cdp=pg.context.new_cdp_session(pg)
+                top=pg.evaluate("document.querySelector('.win.focus').id"); check(tag+": last window is focused/on top at start",top=="music",top)
+                # tap raises
+                bt=box(pg,"#about .wbar"); tap(cdp,bt["x"]+bt["w"]-30,bt["y"]+bt["h"]/2); pg.wait_for_timeout(100)
+                check(tag+": tapping a window brings it to front",zi(pg,"about")>max(zi(pg,n) for n in ("discord","minecraft","music")) and pg.evaluate("document.getElementById('about').classList.contains('focus')"))
+                # touch drag
+                a0=box(pg,"#about"); bt=box(pg,"#about .wbar"); touch_drag(cdp,bt["x"]+bt["w"]/2,bt["y"]+bt["h"]/2,bt["x"]+bt["w"]/2+40,bt["y"]+bt["h"]/2+60); a1=box(pg,"#about")
+                check(tag+": touch drag moves a window",abs((a1["x"]-a0["x"])-40)<6 or a1["x"]+a1["w"]>=W-1,(a0,a1)); check(tag+": ...and it stays in the viewport",inside(pg,W,H),wins(pg))
+                check(tag+": no text selected by dragging",pg.evaluate("getSelection().toString()")=="")
+                touch_drag(cdp,a1["x"]+a1["w"]/2,a1["y"]+19,-300,-300); a2=box(pg,"#about"); check(tag+": dragging past the edge is clamped",a2["x"]>=-0.5 and a2["y"]>=38,a2)
+                # touch resize from the corner grip
+                a2=box(pg,"#about"); touch_drag(cdp,a2["x"]+a2["w"]-8,a2["y"]+a2["h"]-8,a2["x"]+a2["w"]-8+30,a2["y"]+a2["h"]-8+30); a3=box(pg,"#about")
+                check(tag+": touch resize via corner grip",a3["w"]>a2["w"]+10 or a3["x"]+a3["w"]>=W-1,(a2,a3)); 
+                touch_drag(cdp,a3["x"]+a3["w"]-8,a3["y"]+a3["h"]-8,a3["x"]-400,a3["y"]-400); a4=box(pg,"#about")
+                check(tag+": window cannot shrink below a usable size",a4["w"]>=230 and a4["h"]>=145,a4)
+                # controls
+                bt=box(pg,"#about .wbar"); tap(cdp,bt["x"]+bt["w"]/2,bt["y"]+bt["h"]/2) 
+                l=box(pg,"#about .l.min"); tap(cdp,l["x"]+l["w"]/2,l["y"]+l["h"]/2); pg.wait_for_timeout(350)
+                check(tag+": yellow minimizes and the dock offers it back",state(pg,"about")=="min" and pg.is_visible("#dock [data-win-link=about]"))
+                d=box(pg,"#dock [data-win-link=about]"); tap(cdp,d["x"]+d["w"]/2,d["y"]+d["h"]/2); pg.wait_for_timeout(350); check(tag+": dock tap restores it, focused",state(pg,"about")=="open" and pg.evaluate("document.getElementById('about').classList.contains('focus')"))
+                bt=box(pg,"#about .wbar"); l=box(pg,"#about .l.close"); tap(cdp,l["x"]+l["w"]/2,l["y"]+l["h"]/2); pg.wait_for_timeout(350)
+                check(tag+": red closes",state(pg,"about")=="closed"); d=box(pg,"#dock [data-win-link=about]"); tap(cdp,d["x"]+d["w"]/2,d["y"]+d["h"]/2); pg.wait_for_timeout(350); check(tag+": closed window restores from the dock",state(pg,"about")=="open")
+                l=box(pg,"#about .l.zoom"); tap(cdp,l["x"]+l["w"]/2,l["y"]+l["h"]/2); pg.wait_for_timeout(200); m=box(pg,"#about")
+                check(tag+": green maximizes to the work area",abs(m["w"]-W)<2 and m["y"]>=38 and m["y"]+m["h"]<=H+1,m)
+                l=box(pg,"#about .l.zoom"); tap(cdp,l["x"]+l["w"]/2,l["y"]+l["h"]/2); pg.wait_for_timeout(200); check(tag+": green again restores",box(pg,"#about")["w"]<W-4)
+                # minecraft cape: size must not change
+                a_=mcsize(pg); caps=pg.locator("#mc-capes .mc-cape"); 
+                for i in (2,0,1): caps.nth(i).evaluate("e=>e.click()"); pg.wait_for_timeout(150)
+                check(tag+": cape change keeps the viewer size",mcsize(pg)==a_,(a_,mcsize(pg)))
+                pg.click("#theme"); pg.click("[data-theme-set=light]"); pg.wait_for_timeout(500); pg.screenshot(path=OUT+"/mobile-%d-light.png"%W)
             check(tag+": no JS errors",not errs,errs[:4]); b.close()
+        # orientation change keeps everything reachable
+        b,pg,errs=page(p,srv,390,844); pg.set_viewport_size({"width":844,"height":390}); pg.wait_for_timeout(500)
+        check("orientation: landscape phone keeps all windows inside the viewport",inside(pg,844,390) and pg.evaluate("document.documentElement.dataset.layout")=="l",wins(pg)); pg.screenshot(path=OUT+"/mobile-landscape-dark.png")
+        r=pg.evaluate(OVER); check("orientation: no horizontal overflow (landscape)",r["scrollW"]<=r["W"] and not r["over"],r)
+        pg.set_viewport_size({"width":390,"height":844}); pg.wait_for_timeout(500); check("orientation: back to portrait inside the viewport",inside(pg,390,844)); b.close()
+        # resizing a desktop browser down to phone size and back
+        b,pg,errs=page(p,srv,1440,900); pg.set_viewport_size({"width":360,"height":740}); pg.wait_for_timeout(500); check("viewport resize: desktop -> phone keeps windows inside",inside(pg,360,740) and pg.evaluate("document.documentElement.dataset.mode")=="mobile",wins(pg))
+        pg.set_viewport_size({"width":1440,"height":900}); pg.wait_for_timeout(500); check("viewport resize: phone -> desktop restores desktop layout",inside(pg,1440,900) and pg.evaluate("document.documentElement.dataset.mode")=="desktop"); b.close()
         # reduced motion
         b,pg,errs=page(p,srv,1440,900); b.close()
     print("\n%s"%("ALL PASSED" if not fails else "FAILED: %d"%len(fails))); sys.exit(1 if fails else 0)

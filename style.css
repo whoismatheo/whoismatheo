@@ -111,7 +111,7 @@ html:is([data-entry=locked],[data-entry=closing],[data-entry=dissolving]) #deskt
 .win[data-state=closed]{display:none}
 .win.focus{box-shadow:var(--shadow);border-color:var(--hl)}
 .wbar{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:40px;padding:0 .8rem;background:var(--bar);border-bottom:1px solid var(--bd);user-select:none;-webkit-user-select:none;touch-action:none}
-.lights{grid-column:1;justify-self:start;display:flex;gap:8px}
+.lights{grid-column:1;justify-self:start;display:flex;gap:8px;position:relative;z-index:5}
 .wtitle{grid-column:2;font:600 .8rem/1 var(--sans);letter-spacing:.01em;color:var(--mu);white-space:nowrap}
 .win.focus .wtitle{color:var(--tx)}
 .l{width:12px;height:12px;padding:0;border:0;border-radius:50%;cursor:pointer;background:var(--hl);position:relative}
@@ -129,45 +129,41 @@ html:is([data-entry=locked],[data-entry=closing],[data-entry=dissolving]) #deskt
 .win.max{transition:none}
 
 /* resize grips (edges + corners) */
-.wr{position:absolute;z-index:4;touch-action:none;display:none}
+.wr{position:absolute;z-index:4;touch-action:none}
 .wr-n,.wr-s{left:12px;right:12px;height:6px}.wr-n{top:0;cursor:ns-resize}.wr-s{bottom:0;cursor:ns-resize}
 .wr-e,.wr-w{top:12px;bottom:12px;width:6px}.wr-e{right:0;cursor:ew-resize}.wr-w{left:0;cursor:ew-resize}
 .wr-nw,.wr-ne,.wr-sw{width:14px;height:14px}.wr-nw{top:0;left:0;cursor:nwse-resize}.wr-ne{top:0;right:0;cursor:nesw-resize}.wr-sw{bottom:0;left:0;cursor:nesw-resize}
 html.dragging,html.dragging *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing}
 html.dragging iframe,html.dragging video{pointer-events:none}
+#space{position:fixed;inset:0;z-index:2;overflow:hidden}
 .win.drag{will-change:left,top,width,height}
 .deskid{position:fixed;z-index:3;left:50%;top:calc(var(--mbh,40px) + 14px);transform:translateX(-50%);display:none;align-items:center;gap:.7rem;padding:.3rem .9rem .3rem .35rem;border:1px solid var(--bd);border-radius:99px;background:var(--mb-bg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);pointer-events:none}
 .deskid img{width:36px;height:36px;border-radius:50%;object-fit:cover;border:1px solid var(--bd)}
 .deskid-t{display:grid;line-height:1.2;min-width:0}.deskid-t strong{font:600 .86rem var(--sans)}.deskid-t span{color:var(--mu);font-size:.7rem}
 .dock{position:fixed;z-index:650;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:.3rem;padding:.3rem;border:1px solid var(--bd);border-radius:14px;background:var(--mb-bg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--shadow-off)}
 .dock a{padding:.4rem .8rem;border-radius:9px;font-size:.78rem;font-weight:500;background:var(--field);transition:background-color .15s}.dock a:hover{background:var(--hl)}
-@media(min-width:1100px){
-  .deskid:not([hidden]){display:flex}
-  .wr,.wres{display:block}
-  .win[data-state=min]{display:none}
-  .win{position:fixed;left:var(--x);top:var(--y);width:var(--w);height:var(--h)}
-  .wbar{cursor:grab}.win.drag .wbar{cursor:grabbing}
-}
+.win{position:fixed;left:var(--x,0);top:var(--y,0);width:var(--w,320px);height:var(--h,240px)}
+.win[data-state=min]{display:none}
+.wbar{cursor:grab;-webkit-touch-callout:none}.win.drag .wbar{cursor:grabbing}
+@media(min-width:1100px){.deskid:not([hidden]){display:flex}}
 
-/* ---------- small screens: the same desktop, windows stacked in one scrolling space ---------- */
+/* ---------- small screens: the same floating desktop, scaled ---------- */
 @media(max-width:1099.98px){
-  :root{--mbh:calc(40px + env(safe-area-inset-top));--chips:42px}
-  .clock{display:none}
-  .menubar{flex-wrap:wrap;row-gap:0;align-content:flex-start;padding-bottom:0}
-  .menubar>.brand{order:1;height:40px;display:flex;align-items:center}
-  .menubar>.ctrl{order:2}
+  :root{--mbh:calc(40px + env(safe-area-inset-top))}
+  .clock,.mnav,.whisper,.deskid{display:none!important}
+  .menubar{padding-bottom:0}
   .btn{min-height:40px;min-width:40px}
-  .mnav{order:3;flex:0 0 100%;display:flex;gap:.25rem;height:var(--chips);align-items:center;padding-bottom:.35rem}
-  .mnav a{flex:1 1 0;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;padding:.42rem .2rem;font-size:.76rem;border:1px solid var(--bd);background:var(--field)}
-  .mnav a[aria-current]{border-color:var(--hl);background:var(--bar-solid)}
-  #space{position:fixed;inset:0;z-index:2;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:calc(var(--mbh) + var(--chips) + 14px) max(12px,env(safe-area-inset-right)) calc(44px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));scroll-padding-top:calc(var(--mbh) + var(--chips) + 12px)}
-  .win{position:relative;flex:none;width:100%;max-width:640px;margin-inline:auto;height:auto;border-radius:12px;background:var(--win-solid);-webkit-backdrop-filter:none;backdrop-filter:none}
-  .win[data-state=min]{display:flex}.win[data-state=min] .wbody{display:none}.win[data-state=min] .wbar{border-bottom:0}
-  .win .wbody{overflow:visible;flex:none;padding:1rem 1rem 1.2rem}
-  .win.max{position:fixed;z-index:500;left:0;right:0;top:calc(var(--mbh) + var(--chips));bottom:0;width:100%;max-width:none;border-radius:0;border-width:1px 0 0}
-  .win.max .wbody{overflow:auto;flex:1}
-  .wres,.wr,.dock,.deskid{display:none!important}
-  .whisper{display:none}
+  .win{border-radius:10px;background:var(--win-solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+  .wbar{min-height:38px;padding:0 .65rem}
+  .lights{gap:10px}.l{width:14px;height:14px}.l::before{inset:-10px -4px}
+  .wtitle{font-size:.76rem}
+  .wbody{padding:.85rem .9rem 1.1rem}
+  .dock{bottom:calc(12px + env(safe-area-inset-bottom));max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center}
+  .dock a{padding:.55rem .95rem;font-size:.82rem}
+}
+@media(pointer:coarse){
+  .wr-n,.wr-s{height:16px;left:20px;right:20px}.wr-e,.wr-w{width:16px;top:20px;bottom:20px}
+  .wr-nw,.wr-ne,.wr-sw,.wres{width:26px;height:26px}
 }
 
 /* ---------- shared content bits ---------- */
