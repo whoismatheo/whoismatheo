@@ -208,10 +208,17 @@ function renderSpotify(){
   setText(song, live ? t.title : ""); if (live && t.url) song.href = t.url; else song.removeAttribute("href");
   setText($("#sp-artist"), live ? t.artists : ""); setText($("#sp-album"), live ? t.album : "");
   const art = live && t.cover; img.style.display = art ? "" : "none"; if (art && img.getAttribute("src") !== art) img.src = art;
+  const dsp = $("#dsp"); dsp.hidden = !live; $("#discord").dataset.sp = live ? "1" : "0";
+  if (live){
+    setText($("#dsp-label"), tr("listening")); const ds = $("#dsp-song"); setText(ds, t.title); if (t.url) ds.href = t.url; else ds.removeAttribute("href");
+    setText($("#dsp-artist"), t.artists); setText($("#dsp-album"), t.album);
+    const di = $("#dsp-art"); di.hidden = !art; if (art && di.getAttribute("src") !== art) di.src = art;
+  }
   const sid = live ? (t.id || t.title) : null; if (sid && sid !== lastSpId){ setTimeout(loadHistory, 2500); } lastSpId = sid;
-  clearInterval(spT); const pr = $(".sp-prog"), dur = live ? t.endMs - t.startMs : 0, ok = live && t.startMs > 0 && dur > 0; pr.hidden = !ok; if (!ok) return;
-  const upd = () => { const el = Math.min(Math.max(Date.now() - t.startMs, 0), dur);
-    $("#sp-cur").textContent = fmt(el / 1000); $("#sp-dur").textContent = fmt(dur / 1000); $("#sp-bar").style.transform = `scaleX(${el / dur})`; if (el >= dur) clearInterval(spT); };
+  clearInterval(spT); const pr = $(".sp-prog"), dur = live ? t.endMs - t.startMs : 0, ok = live && t.startMs > 0 && dur > 0; pr.hidden = !ok; $("#dsp .dsp-prog").hidden = !ok; if (!ok) return;
+  const dp = $("#dsp .dsp-prog"); dp.hidden = false;
+  const upd = () => { const el = Math.min(Math.max(Date.now() - t.startMs, 0), dur), cur = fmt(el / 1000), tot = fmt(dur / 1000), sc = `scaleX(${el / dur})`;
+    $("#sp-cur").textContent = cur; $("#sp-dur").textContent = tot; $("#sp-bar").style.transform = sc; $("#dsp-cur").textContent = cur; $("#dsp-dur").textContent = tot; $("#dsp-bar").style.transform = sc; if (el >= dur) clearInterval(spT); };
   upd(); spT = setInterval(upd, 1000);
 }
 async function loadProfile(){

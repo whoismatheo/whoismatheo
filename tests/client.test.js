@@ -230,9 +230,20 @@ test("V2 themes: dark default, light, system; no flash (inline pre-paint script)
   assert(/:root,\[data-theme=dark\]\{/.test(css) && /\[data-theme=light\]\{/.test(css));
   const tok = s => { const m = css.match(new RegExp(s.replace(/[[\]]/g, "\\$&") + "\\{([^}]*)\\}")); return m ? m[1] : ""; };
   const d = tok(":root,[data-theme=dark]"), l = tok("[data-theme=light]");
-  for (const k of ["--sky", "--m1", "--m5", "--win", "--tx", "--acc", "--e-c"]) { assert(d.includes(k + ":") && l.includes(k + ":"), "token " + k + " in both palettes"); const g = s => s.match(new RegExp(k + ":([^;]*);"))[1]; assert.notEqual(g(d), g(l), k + " differs between themes (not a mere inversion of one value)"); }
+  for (const k of ["--sky", "--wall", "--win", "--tx", "--acc", "--e-c"]) { assert(d.includes(k + ":") && l.includes(k + ":"), "token " + k + " in both palettes"); const g = s => s.match(new RegExp(k + ":([^;]*);"))[1]; assert.notEqual(g(d), g(l), k + " differs between themes (not a mere inversion of one value)"); }
   assert(dsk.includes("prefers-color-scheme: dark") && dsk.includes('applyTheme("system"') && /MODES = \["dark", "light", "system"\]/.test(dsk), "System follows the OS and reacts to changes");
   assert(/return MODES\.includes\(v\) \? v : "dark"/.test(dsk), "dark is the fallback preference");
+});
+test("V3.3 windows: close-only controls, per-window size limits, Discord Spotify limit, reopen, no progress.md", () => {
+  const fs = require("fs"), path = require("path"), root = path.join(__dirname, ".."), rd = n => fs.readFileSync(path.join(root, n), "utf8");
+  const html = rd("index.html"), dsk = rd("desktop.js"), css = rd("style.css"), scr = rd("script.js");
+  assert(!/data-act="(min|zoom)"/.test(html) && !/class="l (min|zoom)"/.test(html) && !/\.l\.(min|zoom)/.test(css), "no yellow/green controls");
+  assert(!/maximi|minimi|dblclick|st\[n\]\.max|data-act=min|data-act=zoom/i.test(dsk) && !/id="dock"/.test(html), "no minimize/maximize logic, no dock");
+  assert((html.match(/data-act="close"/g) || []).length === 4, "four close buttons");
+  for (const n of ["about", "discord", "minecraft", "music"]) assert(new RegExp(n + ": \\{ min: \\[\\d+, \\d+\\], max: \\[\\d+, \\d+\\]").test(dsk), "limits defined for " + n);
+  assert(/maxSp: \[\d+, \d+\]/.test(dsk) && /dataset\.sp/.test(dsk) && /dataset\.sp = live/.test(scr), "Discord taller maximum follows the real Spotify state");
+  assert(/id="reopen"/.test(html) && /dataset\.st\b/.test(dsk), "closed windows can be reopened");
+  assert(!fs.existsSync(path.join(root, "progress.md")) && /^progress\.md$/m.test(rd(".gitignore")), "progress.md absent and git-ignored");
 });
 test("V3.2 desktop: four floating windows on every screen, safe areas, dvh, reduced motion, no stars/particles", () => {
   const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
@@ -244,7 +255,10 @@ test("V3.2 desktop: four floating windows on every screen, safe areas, dvh, redu
   assert(/@media\(pointer:coarse\)\{[^]*\.wr-n[^]*\.wres/.test(css), "larger touch grips on coarse pointers");
   assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(fs.readFileSync(path.join(root, "desktop.js"), "utf8")));
   assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css) && !/#stars/.test(code), "no stars");
-  assert(/<svg class="mtn"/.test(html) && (html.match(/class="m m\d"/g) || []).length >= 5, "layered mountains");
+  const WALLS = ["wall-dark", "wall-light", "wall-dark-portrait", "wall-light-portrait"];
+  for (const n of WALLS) { const f = require("path").join(__dirname, "..", "assets", n + ".svg"); assert(require("fs").existsSync(f), n + ".svg exists"); const svg = require("fs").readFileSync(f, "utf8"); assert((svg.match(/<g>/g) || []).length >= 5, n + ": at least five mountain layers"); assert(!/https?:\/\/(?!www\.w3\.org)/.test(svg) && !/<script|<image|<filter/i.test(svg), n + ": self-contained, no external refs / filters"); assert(svg.length < 30000, n + ": lightweight"); }
+  assert(/--wall:url\(assets\/wall-dark\.svg\)/.test(css) && /--wall:url\(assets\/wall-light\.svg\)/.test(css) && /max-aspect-ratio:1\/1[^]*wall-dark-portrait/.test(css), "wallpaper: themed files + portrait crop");
+  assert(!/<svg class="mtn"/.test(html) && /id="bg"/.test(html), "wallpaper is a local asset, no inline SVG in the page");
   assert(!/purple|#?(8b5cf6|a855f7|7c3aed)/i.test(css), "no purple");
   const dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8"); assert(/matchMedia\("\(min-width: 1100px\)"\)/.test(dsk) && /setPointerCapture/.test(dsk) && /requestAnimationFrame\(frame\)/.test(dsk) && !/if \(!mq\.matches \|\| st\[n\]\.max/.test(dsk), "pointer drag/resize (mouse + touch) with rAF on every screen size");
   assert(html.includes("i like sabrina carpenter") && !/<h1[^>]*>[^<]*sabrina/.test(html));
