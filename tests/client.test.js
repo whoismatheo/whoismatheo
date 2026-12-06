@@ -153,8 +153,33 @@ test("carousel: up to 10, newest first, cover/title/artist/time/link; entries wi
   assert(a.children[3].children.every(c => c.tagName !== "time"), "meta line (duration/album) unchanged");
   assert.equal(p.$("#hist").hidden, false); assert.equal(p.$("#hist-msg").hidden, true); assert.equal(p.$("#history").hidden, false); assert.equal(p.$("#car-dots").children.length, 10); assert.equal(p.$("#car-dots").hidden, false);
 });
-test("carousel: a repeated song after others is shown twice (two plays)", async () => {
-  const items = [item(1, { id: "A" }), item(2, { id: "B" }), item(3, { id: "A" })]; const p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items })) }); assert.equal(p.$("#hist").children.length, 3);
+test("carousel: every song is shown ONCE (Spotify id, else normalised title + first artist); different ids = different versions; newest first", async () => {
+  const items = [item(1, { id: "A", title: "Song 1" }), item(2, { id: "B", title: "Song 2" }), item(3, { id: "A", title: "Song 1" }),
+    item(4, { id: "", url: "", title: "Héllo  World!", artists: "Adele, Someone" }), item(5, { id: "", url: "", title: "hello world", artists: "ADELE" }),
+    item(6, { id: "D", title: "Song 1" }), item(7, { id: "B", title: "Song 2" })];
+  const p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items })) }), lis = p.$("#hist").children;
+  assert.deepEqual(lis.map(li => li.children[0].children[1].textContent), ["Song 1", "Song 2", "Héllo  World!", "Song 1"], "A once, B once, Hello World once, the other-id version of Song 1 stays");
+  assert.equal(p.$("#car-dots").children.length, 4);
+});
+test("carousel: the song playing right now (Lanyard, by id) is not repeated in the carousel", async () => {
+  const items = [item(0, { id: TID, title: "Blinding Lights", artists: "The Weeknd" }), item(1), item(2), item(3, { id: TID, title: "Blinding Lights", artists: "The Weeknd" })];
+  const p = await boot({ presence: pres({ listening_to_spotify: true, spotify: spot() }), profile: NOPROF(), recent: holder(resp({ items })) }), lis = p.$("#hist").children;
+  assert.equal(p.$("#sp-song").textContent, "Blinding Lights", "shown as the current song");
+  assert.deepEqual(lis.map(li => li.children[0].children[1].textContent), ["Song 1", "Song 2"], "...and nowhere in the carousel");
+});
+test("carousel: the current song reported only by the API (Last.fm, no id) is matched by title + artist", async () => {
+  const items = [item(0, { id: "", url: "", title: "Landline", artists: "Binki" }), item(1), item(2)], now = { id: "", title: "landline", artists: "BINKI", album: "", cover: "", url: "", durationMs: 0 };
+  const p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items, now })) }), lis = p.$("#hist").children;
+  assert.deepEqual(lis.map(li => li.children[0].children[1].textContent), ["Song 1", "Song 2"]);
+});
+test("carousel: nothing playing -> the latest song stays in the carousel; refreshing with the same data creates no duplicates", async () => {
+  const items = [item(0), item(1), item(0)]; const rec = holder(resp({ items }));
+  const p = await boot({ presence: pres(), profile: NOPROF(), recent: rec }); assert.equal(p.$("#hist").children.length, 2);
+  assert.deepEqual(p.$("#hist").children.map(li => li.children[0].children[1].textContent), ["Song 0", "Song 1"]);
+});
+test("carousel: storage degraded on the server (ok:false, nothing to show) -> error message, never a fake list", async () => {
+  const p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items: [], ok: false, now: null })) });
+  assert.equal(p.$("#hist").hidden, true); assert.equal(p.$("#hist-msg").hidden, false); assert.equal(p.$("#history").dataset.s, "error");
 });
 test("carousel: songs without duration/album (older entries) still render cleanly; a broken cover falls back to a placeholder; bad durations are ignored", async () => {
   const items = [item(1, { durationMs: undefined, album: "" }), item(2, { durationMs: 0 }), item(3, { durationMs: 99999999999 }), item(4, { cover: "" }), item(5, { durationMs: 61000, album: "" })];
@@ -221,7 +246,7 @@ test("favicon: the tab icon is the Discord avatar (still image); assets/favicon.
 });
 
 test("V2 themes: dark default, light, system; no flash (inline pre-paint script); theme-colour meta; palettes are separate token sets", () => {
-  const css = fs.readFileSync(path.join(root, "style.css"), "utf8"), dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8");
+  const css = fs.readFileSync(path.join(root, "style.css"), "utf8"), dsk = fs.readFileSync(path.join(root, "shell.js"), "utf8");
   assert(/<html lang="en" data-theme="dark" data-theme-pref="dark">/.test(html), "dark is the default");
   const pre = html.slice(html.indexOf("<script>try{"), html.indexOf("</script>", html.indexOf("<script>try{")));
   for (const k of ['localStorage.getItem("theme")', 'prefers-color-scheme: dark', '"system"', 'dataset.theme', 'dataset.themePref']) assert(pre.includes(k), "pre-paint script lacks " + k);
@@ -234,38 +259,31 @@ test("V2 themes: dark default, light, system; no flash (inline pre-paint script)
   assert(dsk.includes("prefers-color-scheme: dark") && dsk.includes('applyTheme("system"') && /MODES = \["dark", "light", "system"\]/.test(dsk), "System follows the OS and reacts to changes");
   assert(/return MODES\.includes\(v\) \? v : "dark"/.test(dsk), "dark is the fallback preference");
 });
-test("V3.3 windows: close-only controls, per-window size limits, Discord Spotify limit, reopen, no progress.md", () => {
+test("V4 page: normal scrolling page with cards (no windows, no desktop manager), rail + top bar, local wallpaper, themes, privacy basics", () => {
   const fs = require("fs"), path = require("path"), root = path.join(__dirname, ".."), rd = n => fs.readFileSync(path.join(root, n), "utf8");
-  const html = rd("index.html"), dsk = rd("desktop.js"), css = rd("style.css"), scr = rd("script.js");
-  assert(!/data-act="(min|zoom)"/.test(html) && !/class="l (min|zoom)"/.test(html) && !/\.l\.(min|zoom)/.test(css), "no yellow/green controls");
-  assert(!/maximi|minimi|dblclick|st\[n\]\.max|data-act=min|data-act=zoom/i.test(dsk) && !/id="dock"/.test(html), "no minimize/maximize logic, no dock");
-  assert((html.match(/data-act="close"/g) || []).length === 4, "four close buttons");
-  for (const n of ["about", "discord", "minecraft", "music"]) assert(new RegExp(n + ": \\{ min: \\[\\d+, \\d+\\], max: \\[\\d+, \\d+\\]").test(dsk), "limits defined for " + n);
-  assert(/maxSp: \[\d+, \d+\]/.test(dsk) && /dataset\.sp/.test(dsk) && /dataset\.sp = live/.test(scr), "Discord taller maximum follows the real Spotify state");
-  assert(/id="reopen"/.test(html) && /dataset\.st\b/.test(dsk), "closed windows can be reopened");
+  const html = rd("index.html"), shl = rd("shell.js"), css = rd("style.css");
+  for (const id of ["home", "discord", "about", "music", "minecraft"]) assert(new RegExp('<section id="' + id + '"').test(html), "section " + id);
+  assert(/<aside class="rail"/.test(html) && /<header class="topbar"/.test(html) && /<main id="page"/.test(html), "rail, top bar, main");
+  assert(!/class="win"|data-act="|class="wbar"|class="wres"|id="reopen"|id="dock"|class="lights"/.test(html), "no window chrome left in the markup");
+  assert(!/setPointerCapture|dragging|wm3\d|NAMES\.forEach/.test(shl) && /IntersectionObserver/.test(shl), "shell.js: navigation only, no window manager");
+  assert(/#page\{display:grid[^}]*grid-template-areas:"hero hero discord" "about music minecraft"/.test(css), "three-column card grid");
+  assert(/max-width:699\.98px\)\{[^]*grid-template-columns:minmax\(0,1fr\);grid-template-areas:"hero" "discord" "about" "music" "minecraft"/.test(css), "single column on phones");
+  assert(/backdrop-filter:blur\(14px\)/.test(css) && /backdrop-filter:blur\(8px\)/.test(css), "moderate blur, lighter on phones");
+  assert(/viewport-fit=cover/.test(html) && /env\(safe-area-inset-bottom\)/.test(css) && /100dvh/.test(css), "safe areas + dvh");
+  assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(shl));
+  assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css), "no stars/particles");
+  assert(!/purple|#?(8b5cf6|a855f7|7c3aed)/i.test(css), "no purple");
+  for (const n of ["wall-dark", "wall-light", "wall-dark-portrait", "wall-light-portrait"]) {
+    const f = path.join(root, "assets", n + ".webp"); assert(fs.existsSync(f), n + ".webp exists"); assert(fs.statSync(f).size < 150000, n + ": lightweight");
+    assert(css.includes("assets/" + n + ".webp"), n + " referenced by the stylesheet");
+  }
+  assert(!/https?:\/\/[^"')]*\.(jpe?g|png|webp)/i.test(css), "no external image URLs");
+  assert(/id="bg"/.test(html) && !/<svg class="mtn"/.test(html));
+  assert(html.includes("i like sabrina carpenter") && html.includes('id="secret"') && html.includes('id="letter"') && html.includes("assets/dedication.mp4") && html.includes('class="entry-btn"') && html.includes("tap to enter"));
   assert(!fs.existsSync(path.join(root, "progress.md")) && /^progress\.md$/m.test(rd(".gitignore")), "progress.md absent and git-ignored");
 });
-test("V3.2 desktop: four floating windows on every screen, safe areas, dvh, reduced motion, no stars/particles", () => {
-  const css = fs.readFileSync(path.join(root, "style.css"), "utf8");
-  for (const id of ["about", "discord", "minecraft", "music"]) assert(new RegExp('<section class="win" id="' + id + '" data-win="' + id + '"').test(html), "window " + id);
-  assert(/viewport-fit=cover/.test(html) && /env\(safe-area-inset-top\)/.test(css) && /env\(safe-area-inset-bottom\)/.test(css) && /100dvh/.test(css), "safe areas + dvh");
-  const mob = css.slice(css.indexOf("small screens: the same floating desktop"), css.indexOf("shared content bits"));
-  assert(/\n\.win\{position:fixed;left:var\(--x/.test(css), "windows are floating (position:fixed) at every width, not only on desktop");
-  assert(!/\.win\{[^}]*position:relative/.test(mob) && !/flex-direction:column;gap:14px/.test(css) && !/\.win\.max\{position:fixed/.test(css), "mobile no longer stacks windows or turns them into full-screen panels");
-  assert(/@media\(pointer:coarse\)\{[^]*\.wr-n[^]*\.wres/.test(css), "larger touch grips on coarse pointers");
-  assert(/@media\(prefers-reduced-motion:reduce\)/.test(css) && /prefers-reduced-motion/.test(fs.readFileSync(path.join(root, "desktop.js"), "utf8")));
-  assert(!html.includes('id="stars"') && !/#stars|twinkle|particle/.test(css) && !/#stars/.test(code), "no stars");
-  const WALLS = ["wall-dark", "wall-light", "wall-dark-portrait", "wall-light-portrait"];
-  for (const n of WALLS) { const f = require("path").join(__dirname, "..", "assets", n + ".svg"); assert(require("fs").existsSync(f), n + ".svg exists"); const svg = require("fs").readFileSync(f, "utf8"); assert((svg.match(/<g>/g) || []).length >= 5, n + ": at least five mountain layers"); assert(!/https?:\/\/(?!www\.w3\.org)/.test(svg) && !/<script|<image|<filter/i.test(svg), n + ": self-contained, no external refs / filters"); assert(svg.length < 30000, n + ": lightweight"); }
-  assert(/--wall:url\(assets\/wall-dark\.svg\)/.test(css) && /--wall:url\(assets\/wall-light\.svg\)/.test(css) && /max-aspect-ratio:1\/1[^]*wall-dark-portrait/.test(css), "wallpaper: themed files + portrait crop");
-  assert(!/<svg class="mtn"/.test(html) && /id="bg"/.test(html), "wallpaper is a local asset, no inline SVG in the page");
-  assert(!/purple|#?(8b5cf6|a855f7|7c3aed)/i.test(css), "no purple");
-  const dsk = fs.readFileSync(path.join(root, "desktop.js"), "utf8"); assert(/matchMedia\("\(min-width: 1100px\)"\)/.test(dsk) && /setPointerCapture/.test(dsk) && /requestAnimationFrame\(frame\)/.test(dsk) && !/if \(!mq\.matches \|\| st\[n\]\.max/.test(dsk), "pointer drag/resize (mouse + touch) with rAF on every screen size");
-  assert(html.includes("i like sabrina carpenter") && !/<h1[^>]*>[^<]*sabrina/.test(html));
-  assert(html.includes('id="secret"') && html.includes('id="letter"') && html.includes("assets/dedication.mp4") && html.includes('class="entry-btn"') && html.includes("tap to enter"));
-});
 test("V2 privacy: no GitHub / Instagram / TikTok / personal Spotify profile anywhere in the shipped site; individual track links stay", () => {
-  const files = ["index.html", "style.css", "script.js", "minecraft.js", "desktop.js", "entry.js", "entry-art.js", "vercel.json"].map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]);
+  const files = ["index.html", "style.css", "script.js", "minecraft.js", "shell.js", "entry.js", "entry-art.js", "vercel.json"].map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]);
   for (const f of fs.readdirSync(path.join(root, "api")).filter(x => x.endsWith(".js"))) files.push(["api/" + f, fs.readFileSync(path.join(root, "api", f), "utf8")]);
   for (const f of fs.readdirSync(path.join(root, "api", "_lib"))) files.push(["api/_lib/" + f, fs.readFileSync(path.join(root, "api", "_lib", f), "utf8")]);
   for (const [f, s] of files) { assert(!/github|instagram|tiktok|\big\.me\b/i.test(s), "forbidden platform in " + f); assert(!/open\.spotify\.com\/(user|artist|playlist|album)\//.test(s), "profile-like Spotify link in " + f); }

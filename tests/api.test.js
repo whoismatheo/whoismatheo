@@ -51,10 +51,21 @@ const reset = () => { db.data.clear(); db.fail = false; lan.spotify = null; lan.
 const recent = async (env) => { const r = await call(load("recent.js", env || REDIS)); return Object.assign(r, { json: r.body ? JSON.parse(r.body) : null }); };
 const play = async (id, song, extra) => { lan.spotify = sp(id, song, extra); return recent(); };
 const ids = r => r.json.items.map(i => i.id);
+const raw = () => JSON.parse(db.data.get("whoismatheo:recent-plays") || "[]");
+const HIST = require("../api/_lib/history.js");
 
 let tests = []; const test = (n, f) => tests.push([n, f]);
 
-test("recent: storage not configured -> 503 storage_not_configured (no ephemeral fallback)", async () => { reset(); const r = await recent({}); assert.equal(r.status, 503); assert.deepEqual(r.json, { error: "storage_not_configured" }); });
+test("recent: storage not configured -> 200 degraded (ok:false, empty list, no ephemeral store); the live song is still reported", async () => {
+  reset(); lan.spotify = sp("S".repeat(22), "Live Song"); const r = await recent({});
+  assert.equal(r.status, 200); assert.deepEqual(r.json.items, []); assert.equal(r.json.ok, false);
+  assert.equal(r.json.now.title, "Live Song"); assert.equal(db.data.size, 0, "nothing was stored anywhere");
+});
+test("recent: Redis erroring mid-flight does not break the endpoint (ok:false, now still served, no secrets in the body)", async () => {
+  reset(); db.fail = true; lan.spotify = sp("T".repeat(22), "Still Live"); const r = await recent();
+  assert.equal(r.status, 200); assert.equal(r.json.ok, false); assert.equal(r.json.now.title, "Still Live"); assert(!r.body.includes("REDIS_TOKEN_secret")); db.fail = false;
+});
+test("recent: healthy storage reports ok:true", async () => { reset(); const r = await play("H".repeat(22), "Healthy"); assert.equal(r.json.ok, true); });
 test("recent: nothing playing -> 200 with an empty list (nothing invented)", async () => { reset(); const r = await recent(); assert.equal(r.status, 200); assert.deepEqual(r.json.items, []); });
 test("recent: new song is recorded with title, artists, album, cover, Spotify link built from the track id (no Spotify API call)", async () => {
   reset(); const r = await play("0VjIjW4GlUZAMYd2vXMi3b", "Blinding Lights"); const i = r.json.items[0];
@@ -106,32 +117,49 @@ test("recent: durationMs - missing/invalid timestamps and entries saved before t
   lan.spotify = null; r = await recent(); assert.equal(r.json.items[0].title, "Old"); assert.equal(r.json.items[0].durationMs, 0);
 });
 test("recent: dedup - the same song still playing across many calls is recorded once", async () => { reset(); for (let n = 0; n < 5; n++) await play("A".repeat(22), "Song A"); const r = await recent(); assert.deepEqual(ids(r), ["A".repeat(22)]); });
-test("recent: A, B, A -> A recorded again as a NEW event after other songs; newest first", async () => {
+test("recent: A, B, A -> three plays are stored, but the public list shows each song ONCE, newest first", async () => {
   reset(); const A = "A".repeat(22), B = "B".repeat(22); await play(A, "A"); await play(B, "B"); const r = await play(A, "A");
-  assert.deepEqual(ids(r), [A, B, A]); assert(new Date(r.json.items[0].playedAt) >= new Date(r.json.items[2].playedAt));
+  assert.deepEqual(raw().map(i => i.id), [A, B, A], "all plays are recorded");
+  assert.deepEqual(ids(r), [A, B], "public list: no repeated song, most recent play wins the position");
 });
-test("recent: same song restarted after it ended (new play) is a new event; pause/resume of the same play is not", async () => {
+test("recent: public list never repeats a song - by Spotify id; without id by normalised title + first artist; different ids stay different versions", async () => {
+  reset(); const e = (id, title, artists, n) => ({ id, title, artists, album: "", cover: "", url: "", playedAt: new Date(2026, 0, 1, 0, n).toISOString(), startMs: 0, endMs: 0, durationMs: 0 });
+  const A = "A".repeat(22), B = "B".repeat(22), C = "C".repeat(22);
+  const list = [e(A, "Song", "X", 9), e("", "Héllo  World!", "Adele, Someone", 8), e(B, "Song", "X", 7), e(A, "Song", "X", 6), e("", "hello world", "adele", 5), e(C, "Song (Live)", "X", 4), e(B, "Song", "X", 3)];
+  db.data.set("whoismatheo:recent-plays", JSON.stringify(list));
+  const r = await recent(); const keys = r.json.items.map(i => i.id || i.title);
+  assert.deepEqual(keys, [A, "Héllo  World!", B, C], "A once, Hello World once (accents/case/punctuation ignored), B once, the Live version (other id) stays");
+  assert.equal(new Set(r.json.items.map(i => i.id + "|" + i.title)).size, r.json.items.length);
+  assert.deepEqual(HIST.dedupe(list, { id: A, title: "Song", artists: "X" }).map(i => i.id || i.title), ["Héllo  World!", B, C], "the song playing right now is excluded");
+});
+test("recent: the unique list still reaches 10 songs when the stored plays contain many repeats", async () => {
+  reset(); const mk = n => String.fromCharCode(97 + n).repeat(22); let r;
+  for (let k = 0; k < 14; k++) { await play(mk(k % 12), "Song " + (k % 12)); }
+  r = await recent(); assert.equal(r.json.items.length, 10); assert.equal(new Set(ids(r)).size, 10);
+});
+test("recent: same song restarted after it ended (new play) is a new stored play; pause/resume of the same play is not", async () => {
   reset(); const A = "A".repeat(22); await play(A, "A", { timestamps: { start: 1_000_000, end: 1_200_000 } });
-  let r = await play(A, "A", { timestamps: { start: 1_050_000, end: 1_250_000 } }); assert.equal(r.json.items.length, 1, "resume after a pause shifts the timestamps but is the same play");
-  r = await play(A, "A", { timestamps: { start: 1_260_000, end: 1_460_000 } }); assert.equal(r.json.items.length, 2, "started again after the previous play ended");
+  let r = await play(A, "A", { timestamps: { start: 1_050_000, end: 1_250_000 } }); assert.equal(raw().length, 1, "resume after a pause shifts the timestamps but is the same play");
+  r = await play(A, "A", { timestamps: { start: 1_260_000, end: 1_460_000 } }); assert.equal(raw().length, 2, "started again after the previous play ended"); assert.equal(r.json.items.length, 1, "...but the public list still shows the song once");
 });
 test("recent: dedup - a LONG pause then resume (Discord shifts the timestamps far past the old end) is still the same play, and a real repeat right after it is still recorded", async () => {
   reset(); const A = "A".repeat(22); await play(A, "A", { timestamps: { start: 1_000_000, end: 1_200_000 } });
-  let r = await play(A, "A", { timestamps: { start: 1_400_000, end: 1_600_000 } }); assert.equal(r.json.items.length, 1, "resumed 3+ min later: same play");
-  r = await play(A, "A", { timestamps: { start: 1_400_000, end: 1_600_000 } }); r = await play(A, "A", { timestamps: { start: 1_300_000, end: 1_500_000 } }); assert.equal(r.json.items.length, 1, "seeking: same play");
-  r = await play(A, "A", { timestamps: { start: 1_501_000, end: 1_701_000 } }); assert.equal(r.json.items.length, 2, "started again when the previous play ended (after the seek): a real repeat");
+  let r = await play(A, "A", { timestamps: { start: 1_400_000, end: 1_600_000 } }); assert.equal(raw().length, 1, "resumed 3+ min later: same play");
+  r = await play(A, "A", { timestamps: { start: 1_400_000, end: 1_600_000 } }); r = await play(A, "A", { timestamps: { start: 1_300_000, end: 1_500_000 } }); assert.equal(raw().length, 1, "seeking: same play");
+  r = await play(A, "A", { timestamps: { start: 1_501_000, end: 1_701_000 } }); assert.equal(raw().length, 2, "started again when the previous play ended (after the seek): a real repeat"); assert.equal(r.json.items.length, 1);
 });
 test("recent: dedup - the same play reported by Last.fm (no id) and by Discord (with id) is ONE entry, and it gets the Spotify id/link", async () => {
   reset(); const A = "A".repeat(22); lan.status = 0; lfSet(lfTrack({ name: "Landline", artist: { name: "Binki", mbid: "" } })); let r = await recent(LF); assert.equal(r.json.items.length, 1); assert.equal(r.json.items[0].id, "");
   lan.status = 200; r = await play(A, "landline", { artist: "Binki" }); assert.equal(r.json.items.length, 1, "Discord after Last.fm: same song"); assert.equal(r.json.items[0].id, A); assert(r.json.items[0].url.endsWith(A));
   lan.spotify = null; lan.status = 0; r = await recent(LF); assert.equal(r.json.items.length, 1, "Last.fm after Discord: same song");
 });
-test("recent: cleanup - duplicates already stored by older versions are merged (shown at once, saved on the next recording); real back-to-back repeats are kept", async () => {
+test("recent: cleanup - duplicates stored by older versions are merged; real back-to-back repeats are kept as plays but shown once", async () => {
   reset(); const A = "A".repeat(22), B = "B".repeat(22), e = (id, s, en) => ({ id, title: "Song " + id[0], artists: "x", album: "", cover: "", url: "", playedAt: new Date().toISOString(), startMs: s, endMs: en, durationMs: en - s });
   db.data.set("whoismatheo:recent-plays", JSON.stringify([e(A, 5_000_000, 5_200_000), e(A, 3_000_000, 3_200_000), e(A, 1_000_000, 1_200_000), e(B, 500, 900)]));
-  let r = await recent(); assert.deepEqual(ids(r), [A, B], "three scattered entries of one song collapse into one");
-  db.data.set("whoismatheo:recent-plays", JSON.stringify([e(A, 1_200_000, 1_400_000), e(A, 1_000_000, 1_200_000)]));
-  r = await recent(); assert.deepEqual(ids(r), [A, A], "a repeat that began exactly when the previous play ended is real");
+  let r = await recent(); assert.deepEqual(ids(r), [A, B], "scattered entries of one song collapse into one");
+  const two = [e(A, 1_200_000, 1_400_000), e(A, 1_000_000, 1_200_000)];
+  assert.equal(HIST.collapse(two).length, 2, "a repeat that began exactly when the previous play ended is real");
+  db.data.set("whoismatheo:recent-plays", JSON.stringify(two)); r = await recent(); assert.deepEqual(ids(r), [A], "public list shows it once");
 });
 test("minecraft: real profile for sxhq (uuid, skin model, equipped + owned pan/common capes as data uris, fixed favorite server)", async () => {
   const prev = global.fetch, png = Buffer.from("89504e470d0a1a0a", "hex"), id = "0123456789abcdef0123456789abcdef";
@@ -157,11 +185,13 @@ test("minecraft: real profile for sxhq (uuid, skin model, equipped + owned pan/c
 down = true; r = await call(load("minecraft.js", {})); assert.equal(r.status, 503); assert.deepEqual(JSON.parse(r.body), { error: "unavailable" });
   } finally { global.fetch = prev; }
 });
-test("recent: never more than 10 entries; the oldest drops out; order newest -> oldest", async () => {
+test("recent: public list never has more than 10 entries; the oldest drops out; order newest -> oldest; storage is capped", async () => {
   reset(); let r; for (let n = 0; n < 14; n++) r = await play(String.fromCharCode(65 + n).repeat(22), "Song " + n);
   assert.equal(r.json.items.length, 10); assert.equal(r.json.items[0].title, "Song 13"); assert.equal(r.json.items[9].title, "Song 4");
   const t = r.json.items.map(i => +new Date(i.playedAt)); assert(t.every((v, k) => k === 0 || t[k - 1] >= v));
-  assert.equal(JSON.parse(db.data.get("whoismatheo:recent-plays")).length, 10, "the stored list is capped too");
+  assert.equal(raw().length, 14, "every distinct play is stored (the public list is what is capped at 10)");
+  for (let n = 14; n < 46; n++) await play(String.fromCharCode(65 + (n % 26)).repeat(22) + "" , "Song " + n);
+  assert(raw().length <= HIST.STORE_MAX, "the stored list is capped at STORE_MAX (" + HIST.STORE_MAX + ")");
 });
 test("recent: entries are kept while no music is detected", async () => { reset(); await play("A".repeat(22), "A"); lan.spotify = null; const r = await recent(); assert.deepEqual(ids(r), ["A".repeat(22)]); assert.equal(r.json.live, true); });
 test("recent: PERSISTENCE - history survives a restart of the environment (fresh modules, same database)", async () => {
@@ -184,7 +214,7 @@ test("recent: incomplete Discord data - no track id -> entry without link; no ti
 test("recent: Lanyard down / not monitoring -> stored history still served, live=false; no entry invented", async () => {
   reset(); await play("A".repeat(22), "A"); for (const st of [0, 404, 500]) { lan.status = st; const r = await recent(); assert.equal(r.status, 200); assert.equal(r.json.live, false); assert.deepEqual(ids(r), ["A".repeat(22)]); }
 });
-test("recent: storage network error -> 502 storage_unreachable, no secret in the response", async () => { reset(); db.fail = true; const r = await recent(); assert.equal(r.status, 502); assert.deepEqual(r.json, { error: "storage_unreachable" }); assert(!r.body.includes("REDIS_TOKEN")); });
+test("recent: storage network error -> 200 degraded (ok:false, empty list), no secret in the response", async () => { reset(); db.fail = true; const r = await recent(); assert.equal(r.status, 200); assert.deepEqual(r.json.items, []); assert.equal(r.json.ok, false); assert(!r.body.includes("REDIS_TOKEN")); });
 test("recent: corrupt stored value is treated as empty, not as a crash", async () => { reset(); db.data.set("whoismatheo:recent-plays", "{not json"); const r = await recent(); assert.equal(r.status, 200); assert.deepEqual(r.json.items, []); });
 test("recent: only GET/HEAD; headers are safe; visitors cannot write", async () => {
   reset(); for (const m of ["POST", "PUT", "DELETE", "PATCH"]) { const r = await call(load("recent.js", REDIS), { method: m }); assert.equal(r.status, 405); }
@@ -244,7 +274,7 @@ test("history logic: applyTrack unit cases", () => {
   const { applyTrack } = require(path.join(root, "api/_lib/history.js")), t = (id, s = 0, e = 0) => ({ id, title: id, artists: "", album: "", cover: "", url: "", startMs: s, endMs: e });
   assert.deepEqual(applyTrack([], null, "x"), { items: [], added: false }); let r = applyTrack([], t("a"), "1"); assert.equal(r.added, true);
   assert.equal(applyTrack(r.items, t("a"), "2").added, false); r = applyTrack(r.items, t("b"), "3"); assert.deepEqual(r.items.map(i => i.id), ["b", "a"]);
-  let l = []; for (let n = 0; n < 25; n++) l = applyTrack(l, t("t" + n), "x").items; assert.equal(l.length, 10);
+  let l = []; for (let n = 0; n < 45; n++) l = applyTrack(l, t("t" + n), "x").items; assert.equal(l.length, require(path.join(root, "api/_lib/history.js")).STORE_MAX);
 });
 
 test("cleanup: no Spotify Web API / OAuth code or variables remain in api/, script.js or config", () => {

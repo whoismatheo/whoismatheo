@@ -6,6 +6,6 @@ module.exports = async (req, res) => {
   if (!allowGet(req, res)) return;
   try {
     const r = await sync();
-    sendJson(res, 200, { items: publicItems(r.items), live: r.live, now: r.now || null }, "public, s-maxage=8, stale-while-revalidate=20");
+    sendJson(res, 200, { items: publicItems(r.items), live: r.live, now: r.now || null, ok: r.storage === "ok" }, "public, s-maxage=8, stale-while-revalidate=20");
   } catch (e) { sendError(res, e, "api/recent"); }
 };

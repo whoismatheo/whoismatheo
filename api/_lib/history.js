@@ -1,5 +1,5 @@
 "use strict";
-const MAX = 10;
+const MAX = 10, STORE_MAX = 40;
 
 const keyOf = t => t.id || ("local:" + t.title + "|" + t.artists);
 
@@ -24,11 +24,22 @@ function collapse(items) {
     if (a && sameSong(a, it) && !isRepeat(it, a)) { if (!a.id && it.id) { a.id = it.id; a.url = it.url || a.url; } if (!a.cover && it.cover) a.cover = it.cover; if (!(+a.durationMs > 0) && +it.durationMs > 0) a.durationMs = it.durationMs; continue; }
     out.push(Object.assign({}, it));
   }
-  return out.slice(0, MAX);
+  return out.slice(0, STORE_MAX);
+}
+
+function dedupe(items, current) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || !it.title) continue;
+    if (current && sameSong(it, current)) continue;
+    if (out.some(o => sameSong(o, it))) continue;
+    out.push(it);
+  }
+  return out;
 }
 
 function applyTrack(items, track, nowIso) {
-  const list = Array.isArray(items) ? items.slice(0, MAX) : [];
+  const list = Array.isArray(items) ? items.slice(0, STORE_MAX) : [];
   if (!track || !track.title) return { items: list, added: false };
   const head = list[0];
   if (head && sameSong(head, track) && !isRepeat(head, track)) {
@@ -42,9 +53,9 @@ function applyTrack(items, track, nowIso) {
   }
   const entry = { id: track.id, title: track.title, artists: track.artists, album: track.album, cover: track.cover, url: track.url,
     playedAt: nowIso, startMs: track.startMs || 0, endMs: track.endMs || 0, durationMs: durationOf(track) };
-  return { items: [entry].concat(list).slice(0, MAX), added: true };
+  return { items: [entry].concat(list).slice(0, STORE_MAX), added: true };
 }
 
-const publicItems = items => (items || []).slice(0, MAX).map(i => ({ id: i.id, title: i.title, artists: i.artists, album: i.album, cover: i.cover, url: i.url, playedAt: i.playedAt, durationMs: (+i.durationMs > 0 && +i.durationMs <= MAX_DURATION) ? Math.round(+i.durationMs) : 0 }));
+const publicItems = items => dedupe(items).slice(0, MAX).map(i => ({ id: i.id, title: i.title, artists: i.artists, album: i.album, cover: i.cover, url: i.url, playedAt: i.playedAt, durationMs: (+i.durationMs > 0 && +i.durationMs <= MAX_DURATION) ? Math.round(+i.durationMs) : 0 }));
 
-module.exports = { MAX, applyTrack, collapse, sameSong, publicItems, keyOf, durationOf };
+module.exports = { MAX, STORE_MAX, applyTrack, collapse, dedupe, sameSong, publicItems, keyOf, durationOf };

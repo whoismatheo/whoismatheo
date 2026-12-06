@@ -208,17 +208,10 @@ function renderSpotify(){
   setText(song, live ? t.title : ""); if (live && t.url) song.href = t.url; else song.removeAttribute("href");
   setText($("#sp-artist"), live ? t.artists : ""); setText($("#sp-album"), live ? t.album : "");
   const art = live && t.cover; img.style.display = art ? "" : "none"; if (art && img.getAttribute("src") !== art) img.src = art;
-  const dsp = $("#dsp"); dsp.hidden = !live; $("#discord").dataset.sp = live ? "1" : "0";
-  if (live){
-    setText($("#dsp-label"), tr("listening")); const ds = $("#dsp-song"); setText(ds, t.title); if (t.url) ds.href = t.url; else ds.removeAttribute("href");
-    setText($("#dsp-artist"), t.artists); setText($("#dsp-album"), t.album);
-    const di = $("#dsp-art"); di.hidden = !art; if (art && di.getAttribute("src") !== art) di.src = art;
-  }
-  const sid = live ? (t.id || t.title) : null; if (sid && sid !== lastSpId){ setTimeout(loadHistory, 2500); } lastSpId = sid;
-  clearInterval(spT); const pr = $(".sp-prog"), dur = live ? t.endMs - t.startMs : 0, ok = live && t.startMs > 0 && dur > 0; pr.hidden = !ok; $("#dsp .dsp-prog").hidden = !ok; if (!ok) return;
-  const dp = $("#dsp .dsp-prog"); dp.hidden = false;
+  const sid = live ? (t.id || t.title) : null; if (sid && sid !== lastSpId){ setTimeout(loadHistory, 2500); } lastSpId = sid; if (typeof showHistory === "function") showHistory();
+  clearInterval(spT); const pr = $(".sp-prog"), dur = live ? t.endMs - t.startMs : 0, ok = live && t.startMs > 0 && dur > 0; pr.hidden = !ok; if (!ok) return;
   const upd = () => { const el = Math.min(Math.max(Date.now() - t.startMs, 0), dur), cur = fmt(el / 1000), tot = fmt(dur / 1000), sc = `scaleX(${el / dur})`;
-    $("#sp-cur").textContent = cur; $("#sp-dur").textContent = tot; $("#sp-bar").style.transform = sc; $("#dsp-cur").textContent = cur; $("#dsp-dur").textContent = tot; $("#dsp-bar").style.transform = sc; if (el >= dur) clearInterval(spT); };
+    $("#sp-cur").textContent = cur; $("#sp-dur").textContent = tot; $("#sp-bar").style.transform = sc; if (el >= dur) clearInterval(spT); };
   upd(); spT = setInterval(upd, 1000);
 }
 async function loadProfile(){
@@ -323,6 +316,25 @@ function whenText(iso){
   try { return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d); } catch(e){ return d.toISOString().slice(0, 16).replace("T", " "); }
 }
 function refreshDates(){ hist.querySelectorAll("time[datetime]").forEach(t => { t.textContent = whenText(t.getAttribute("datetime")); t.title = tr("playedAt"); }); }
+const norm = x => String(x || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const firstArtist = a => norm(String(a || "").split(/[,;]/)[0]);
+function sameSong(a, b){
+  if (!a || !b) return false;
+  if (a.id && b.id) return a.id === b.id;
+  const t = norm(a.title); return !!t && t === norm(b.title) && firstArtist(a.artists) === firstArtist(b.artists);
+}
+function uniqueSongs(items, current, max){
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []){
+    if (!it || !it.title) continue;
+    if (current && sameSong(it, current)) continue;
+    if (out.some(o => sameSong(o, it))) continue;
+    out.push(it);
+  }
+  return out.slice(0, max || 10);
+}
+let histRaw = null;
+function showHistory(){ if (histRaw) renderHistory(uniqueSongs(histRaw, currentSong(), 10)); }
 function histCard(i){
   const li = document.createElement("li"), a = document.createElement("a"), cv = document.createElement("div"), t = document.createElement("strong"), r = document.createElement("span"), m = document.createElement("span");
   if (i.url){ a.href = i.url; a.target = "_blank"; a.rel = "noopener"; a.setAttribute("data-i18n-title", "openSpotify"); a.title = tr("openSpotify"); }
@@ -350,8 +362,9 @@ async function loadHistory(){ if (document.hidden || histBusy) return; histBusy 
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
   try { const r = await fetch("/api/recent", { signal: ctl.signal, headers: { Accept: "application/json" } }); if (!r.ok) throw 0; const j = await r.json();
     if (!j || !Array.isArray(j.items)) throw 0;
-    renderHistory(j.items.filter(i => i && i.title && (!i.url || /^https:\/\/open\.spotify\.com\//.test(i.url))).slice(0, 10));
-    const n = j.now; apiNow = n && typeof n === "object" && n.title && (!n.url || /^https:\/\/open\.spotify\.com\//.test(n.url)) ? { id: "", title: String(n.title), artists: String(n.artists || ""), album: String(n.album || ""), cover: /^https:\/\//.test(n.cover || "") ? n.cover : "", url: n.url || "", startMs: 0, endMs: 0 } : null; apiNowAt = Date.now(); renderPresence();
+    histRaw = j.items.filter(i => i && i.title && (!i.url || /^https:\/\/open\.spotify\.com\//.test(i.url)));
+    const n = j.now; apiNow = n && typeof n === "object" && n.title && (!n.url || /^https:\/\/open\.spotify\.com\//.test(n.url)) ? { id: /^[A-Za-z0-9]{22}$/.test(n.id || "") ? n.id : "", title: String(n.title), artists: String(n.artists || ""), album: String(n.album || ""), cover: /^https:\/\//.test(n.cover || "") ? n.cover : "", url: n.url || "", startMs: 0, endMs: 0 } : null; apiNowAt = Date.now(); renderPresence();
+    if (j.ok === false && !histRaw.length) { histRaw = null; if (histState !== "ok"){ histState = "error"; renderHistoryState(); } } else showHistory();
   } catch(e){ if (histState !== "ok"){ histState = "error"; renderHistoryState(); }  }
   finally { clearTimeout(to); histBusy = false; } }
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ if (histState !== "ok") loadHistory(); else startHistory(); loadProfile(); } });
