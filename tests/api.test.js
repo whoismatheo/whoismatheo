@@ -106,10 +106,53 @@ test("last.fm: not 'now playing' (just a past scrobble), error, bad payload or i
   lan.lf = null; r = await recent(LF); assert.equal(r.status, 200);
   lfSet(lfTrack()); r = await recent(Object.assign({}, LF, { LASTFM_API_KEY: "short" })); assert.equal(r.json.items.length, 0, "invalid key -> not used"); r = await recent(Object.assign({}, LF, { LASTFM_USER: "bad user!" })); assert.equal(r.json.items.length, 0, "invalid user -> not used");
 });
-test("last.fm: Discord's Spotify has priority (Last.fm is not even asked); grey placeholder cover is ignored; Lanyard down -> Last.fm still works", async () => {
-  reset(); lfSet(lfTrack({ name: "FromLastfm" })); let r = await play("S".repeat(22), "FromDiscord", {}); const before = lfCalls().length; r = await recent(LF); assert.equal(lfCalls().length, before); r = await play("S".repeat(22), "FromDiscord", {}); assert.equal(r.json.items[0].title, "FromDiscord");
-  reset(); lfSet(lfTrack({ image: [{ size: "extralarge", "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.png" }] })); r = await recent(LF); assert.equal(r.json.items[0].cover, "", "placeholder is not a cover");
-  reset(); lan.status = 0; lfSet(lfTrack()); r = await recent(LF); assert.equal(r.status, 200); assert.equal(r.json.items.length, 1); assert.equal(r.json.live, true);
+test("last.fm: grey placeholder cover is ignored; Lanyard down -> Last.fm still works and the endpoint stays live", async () => {
+  reset(); lfSet(lfTrack({ image: [{ size: "extralarge", "#text": "https://lastfm.freetls.fastly.net/i/u/300x300/2a96cbd8b46e442fc41c2b86b821562f.png" }] })); let r = await recent(LF); assert.equal(r.json.items[0].cover, "", "placeholder is not a cover");
+  reset(); lan.status = 0; lfSet(lfTrack()); r = await recent(LF); assert.equal(r.status, 200); assert.equal(r.json.items.length, 1); assert.equal(r.json.live, true); assert.equal(r.json.now.source, "lastfm");
+});
+const D = "D".repeat(22), srcOf = r => r.json.now && r.json.now.source;
+test("priority: Last.fm is queried first and WINS - Discord playing something else never overwrites it (now, history, source)", async () => {
+  reset(); lfSet(lfTrack({ name: "FromLastfm", artist: { name: "Lf Artist", mbid: "" } })); lan.spotify = sp(D, "FromDiscord");
+  let r = await recent(LF); assert.equal(r.json.now.title, "FromLastfm"); assert.equal(srcOf(r), "lastfm"); assert.deepEqual(r.json.items.map(i => i.title), ["FromLastfm"], "the Discord song is not recorded");
+  const urls = calls.map(c => c.url).filter(u => u.includes("audioscrobbler") || u.includes("lanyard")); assert(urls[0].includes("audioscrobbler"), "Last.fm is asked first: " + urls[0]);
+  r = await recent(LF); assert.equal(r.json.now.title, "FromLastfm", "a second request does not flip to Discord"); assert.deepEqual(r.json.items.map(i => i.title), ["FromLastfm"]);
+  assert.equal(raw().length, 1, "only one stored play"); assert(!r.body.includes("a".repeat(32)));
+});
+test("priority: Last.fm answers but nothing is 'now playing' (a past scrobble) -> Discord is used; the past scrobble is NEVER treated as playing", async () => {
+  reset(); lfSet(lfTrack({ name: "Old Scrobble", "@attr": undefined, date: { uts: "1700000000" } }));
+  let r = await recent(LF); assert.equal(r.json.now, null); assert.deepEqual(r.json.items, [], "nothing recorded from a past scrobble"); assert.equal(r.json.live, true);
+  lan.spotify = sp(D, "Discord Song"); r = await recent(LF); assert.equal(r.json.now.title, "Discord Song"); assert.equal(srcOf(r), "discord"); assert.deepEqual(r.json.items.map(i => i.title), ["Discord Song"]);
+  lan.spotify = null; r = await recent(LF); assert.equal(r.json.now, null, "nothing playing anywhere -> no current song, history intact"); assert.equal(r.json.items.length, 1);
+});
+test("fallback: every Last.fm failure mode (network, HTTP error, error payload, invalid key/user, empty body) falls back to Discord without breaking /api/recent", async () => {
+  const modes = [["network", () => { lan.lf = "down"; }, LF], ["error payload", () => { lan.lf = null; }, LF], ["empty recenttracks", () => { lan.lf = { recent: { recenttracks: {} }, info: {} }; }, LF], ["garbage", () => { lan.lf = { recent: "nope", info: {} }; }, LF], ["invalid key", () => lfSet(lfTrack()), Object.assign({}, LF, { LASTFM_API_KEY: "short" })], ["invalid user", () => lfSet(lfTrack()), Object.assign({}, LF, { LASTFM_USER: "bad user!" })]];
+  for (const [name, setup, env] of modes) {
+    reset(); setup(); lan.spotify = sp(D, "Backup Song"); const r = await recent(env);
+    assert.equal(r.status, 200, name); assert.equal(r.json.now.title, "Backup Song", name); assert.equal(srcOf(r), "discord", name); assert.equal(r.json.items[0].id, D, name); assert.equal(r.json.ok, true, name); assert(!r.body.includes("a".repeat(32)) && !r.body.includes("matheo_fm"), name);
+  }
+});
+test("fallback: Discord failing (network, 404 not monitored, 5xx) does not affect Last.fm", async () => {
+  for (const st of [0, 404, 503]) { reset(); lan.status = st; lfSet(lfTrack({ name: "Only Lastfm" })); const r = await recent(LF); assert.equal(r.status, 200, "status " + st); assert.equal(r.json.now.title, "Only Lastfm"); assert.equal(srcOf(r), "lastfm"); assert.equal(r.json.live, true); assert.equal(r.json.items.length, 1); }
+});
+test("isolation: both providers down -> 200, no current song, history kept, live:false; one recovering brings it back", async () => {
+  reset(); await play(D, "Kept"); lan.spotify = null; lan.status = 0; lan.lf = "down"; let r = await recent(LF);
+  assert.equal(r.status, 200); assert.equal(r.json.now, null); assert.equal(r.json.live, false); assert.deepEqual(r.json.items.map(i => i.title), ["Kept"]); assert.equal(r.json.ok, true);
+  lfSet(lfTrack({ name: "Back" })); r = await recent(LF); assert.equal(r.json.now.title, "Back"); assert.deepEqual(r.json.items.map(i => i.title), ["Back", "Kept"]);
+});
+test("isolation: a Last.fm duration (track.getinfo) failure or a Redis failure never hides the Last.fm song", async () => {
+  reset(); lan.lf = { recent: { recenttracks: { track: [lfTrack({ name: "No Info" })] } }, info: { error: 6 } }; let r = await recent(LF); assert.equal(r.json.now.title, "No Info"); assert.equal(r.json.now.durationMs, 0); assert.equal(r.json.items.length, 1);
+  reset(); lfSet(lfTrack({ name: "Redis Down" })); db.fail = true; r = await recent(LF); assert.equal(r.status, 200); assert.equal(r.json.ok, false); assert.equal(r.json.now.title, "Redis Down"); assert.equal(srcOf(r), "lastfm"); assert.deepEqual(r.json.items, []);
+});
+test("same song on both providers: Last.fm stays the source of the title; the Spotify id, link, cover and progress from Discord enrich it - ONE history entry", async () => {
+  reset(); lfSet(lfTrack({ name: "Landline", artist: { name: "Binki", mbid: "" }, image: [] })); lan.spotify = sp(D, "landline", { artist: "Binki", album: "Alb" });
+  const r = await recent(LF); assert.equal(r.json.now.title, "Landline", "Last.fm's spelling is kept"); assert.equal(r.json.now.id, D); assert(r.json.now.url.endsWith(D)); assert(r.json.now.cover.includes(D)); assert.equal(srcOf(r), "lastfm");
+  assert.equal(r.json.items.length, 1); assert.equal(r.json.items[0].id, D); assert.equal(raw()[0].startMs, 1_000_000, "real progress timestamps kept for the live bar");
+  const g = calls.filter(c => c.url.includes("track.getinfo")).length; assert.equal(g, 0, "no extra duration request when Discord already gives the length");
+});
+test("history: Last.fm songs A, B then Discord-only A -> three plays stored, public list unique (A, B), newest first; replaying the same Last.fm song does not add entries", async () => {
+  reset(); lfSet(lfTrack({ name: "A", artist: { name: "X", mbid: "" } })); await recent(LF); await recent(LF); lfSet(lfTrack({ name: "B", artist: { name: "X", mbid: "" } })); await recent(LF);
+  lan.lf = null; lan.spotify = sp(D, "A", { artist: "X" }); const r = await recent(LF);
+  assert.deepEqual(raw().map(i => i.title), ["A", "B", "A"]); assert.deepEqual(r.json.items.map(i => i.title), ["A", "B"]); assert.equal(r.json.items[0].id, D);
 });
 test("recent: durationMs - missing/invalid timestamps and entries saved before this field existed give 0 (unknown), never a made-up value", async () => {
   reset(); const A = "A".repeat(22); let r = await play(A, "A", { timestamps: { start: 1_000_000 } }); assert.equal(r.json.items[0].durationMs, 0);

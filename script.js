@@ -121,7 +121,7 @@ function applyStaticText(){
 }
 applyStaticText();
 let conn = CONFIG.discordUserId ? "connecting" : "notConfigured", pres = null;
-let apiNow = null, apiNowAt = 0;
+let apiNow = null, apiNowAt = 0, lastDcId = null;
 
 function setText(el, t){ if (el.textContent === t) return; el.textContent = t; if (!el.dataset.rdy){ el.dataset.rdy = 1; return; } el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); }
 let avBad = "", bannerBad = "", spT, histT, prof = null, profFails = 0, profT;
@@ -200,7 +200,20 @@ function renderPresence(){
   renderBanner(); renderBio(); renderBadges(); renderSpotify();
 }
 let lastSpId = null;
-function currentSong(){ return spotifyOf(pres) || (apiNow && Date.now() - apiNowAt < 90000 ? apiNow : null); }
+function mergeSame(p, o){
+  if (!o || !sameSong(p, o)) return p;
+  const t = Object.assign({}, p);
+  if (!t.id && o.id){ t.id = o.id; t.url = o.url || t.url; }
+  if (!t.cover && o.cover) t.cover = o.cover;
+  if (!t.album && o.album) t.album = o.album;
+  if (!(t.startMs > 0) && o.startMs > 0){ t.startMs = o.startMs; t.endMs = o.endMs || 0; }
+  return t;
+}
+function currentSong(){
+  const a = apiNow && Date.now() - apiNowAt < 90000 ? apiNow : null, d = spotifyOf(pres);
+  if (a && a.source === "lastfm") return mergeSame(a, d);
+  return d || a;
+}
 function renderSpotify(){
   const t = currentSong(), s = t ? "playing" : !pres ? (conn === "unavailable" ? "error" : "loading") : "idle", live = s === "playing", box = $("#spotify"), song = $("#sp-song"), img = $("#sp-art");
   box.classList.toggle("idle", !live); box.classList.toggle("playing", live); box.dataset.s = s;
@@ -208,7 +221,8 @@ function renderSpotify(){
   setText(song, live ? t.title : ""); if (live && t.url) song.href = t.url; else song.removeAttribute("href");
   setText($("#sp-artist"), live ? t.artists : ""); setText($("#sp-album"), live ? t.album : "");
   const art = live && t.cover; img.style.display = art ? "" : "none"; if (art && img.getAttribute("src") !== art) img.src = art;
-  const sid = live ? (t.id || t.title) : null; if (sid && sid !== lastSpId){ setTimeout(loadHistory, 2500); } lastSpId = sid; if (typeof showHistory === "function") showHistory();
+  const sid = live ? (t.id || t.title) : null; if (sid && sid !== lastSpId){ setTimeout(loadHistory, 2500); } lastSpId = sid;
+  const dd = spotifyOf(pres), did = dd ? (dd.id || dd.title) : null; if (did && did !== lastDcId){ setTimeout(loadHistory, 2500); } lastDcId = did; if (typeof showHistory === "function") showHistory();
   clearInterval(spT); const pr = $(".sp-prog"), dur = live ? t.endMs - t.startMs : 0, ok = live && t.startMs > 0 && dur > 0; pr.hidden = !ok; if (!ok) return;
   const upd = () => { const el = Math.min(Math.max(Date.now() - t.startMs, 0), dur), cur = fmt(el / 1000), tot = fmt(dur / 1000), sc = `scaleX(${el / dur})`;
     $("#sp-cur").textContent = cur; $("#sp-dur").textContent = tot; $("#sp-bar").style.transform = sc; if (el >= dur) clearInterval(spT); };
@@ -363,7 +377,7 @@ async function loadHistory(){ if (document.hidden || histBusy) return; histBusy 
   try { const r = await fetch("/api/recent", { signal: ctl.signal, headers: { Accept: "application/json" } }); if (!r.ok) throw 0; const j = await r.json();
     if (!j || !Array.isArray(j.items)) throw 0;
     histRaw = j.items.filter(i => i && i.title && (!i.url || /^https:\/\/open\.spotify\.com\//.test(i.url)));
-    const n = j.now; apiNow = n && typeof n === "object" && n.title && (!n.url || /^https:\/\/open\.spotify\.com\//.test(n.url)) ? { id: /^[A-Za-z0-9]{22}$/.test(n.id || "") ? n.id : "", title: String(n.title), artists: String(n.artists || ""), album: String(n.album || ""), cover: /^https:\/\//.test(n.cover || "") ? n.cover : "", url: n.url || "", startMs: 0, endMs: 0 } : null; apiNowAt = Date.now(); renderPresence();
+    const n = j.now; apiNow = n && typeof n === "object" && n.title && (!n.url || /^https:\/\/open\.spotify\.com\//.test(n.url)) ? { id: /^[A-Za-z0-9]{22}$/.test(n.id || "") ? n.id : "", title: String(n.title), artists: String(n.artists || ""), album: String(n.album || ""), cover: /^https:\/\//.test(n.cover || "") ? n.cover : "", url: n.url || "", startMs: 0, endMs: 0, source: n.source === "lastfm" ? "lastfm" : "discord" } : null; apiNowAt = Date.now(); renderPresence();
     if (j.ok === false && !histRaw.length) { histRaw = null; if (histState !== "ok"){ histState = "error"; renderHistoryState(); } } else showHistory();
   } catch(e){ if (histState !== "ok"){ histState = "error"; renderHistoryState(); }  }
   finally { clearTimeout(to); histBusy = false; } }

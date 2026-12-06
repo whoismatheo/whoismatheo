@@ -10,7 +10,7 @@ A personal website with a cinematic, monochrome look: a night landscape with a h
 
 - **Profile header** – avatar, username, live status and short bio taken from the Discord account.
 - **Discord card** – avatar, name, badges, presence dot, custom status and the real profile banner.
-- **Spotify card** – cover, title, artist, album and playback progress for the current song, with a "listening" indicator. Songs link to their public Spotify track page.
+- **Current song card** – cover, title, artist, album and, when Discord provides it, playback progress, with a "listening" indicator. Songs link to their public Spotify track page.
 - **Recently played carousel** – a coverflow-style carousel with arrow buttons, swipe and dot navigation. Every song appears once, and the song that is playing right now is not repeated in it.
 - **Minecraft card** – an interactive 3D skin viewer with cape selection, four skin previews and a favourite server card. Changing a cape never changes the camera, zoom or size of the viewer.
 - **About me** – a short text section.
@@ -44,15 +44,23 @@ The browser connects to the public [Lanyard](https://github.com/Phineas/lanyard)
 
 ### Recently played
 
-`api/recent.js` records the current Spotify song from Discord into Redis, using no Spotify API and no login. The public response contains only what the carousel needs: title, artists, album, cover, track link, duration and play time.
+`api/recent.js` records the current song (see below) into Redis, using no Spotify API and no login. The public response contains only what the carousel needs: title, artists, album, cover, track link, duration and play time.
 
 - The stored history keeps up to 40 plays; the public list shows up to 10 **unique** songs, newest first.
 - Songs are compared by Spotify track ID. When an entry has no ID, accent-, case- and punctuation-insensitive title plus first artist are used. Different IDs are treated as different versions.
 - If Redis is unavailable, the endpoint still answers with `ok: false` and the current song, and the page shows a short message instead of a list.
 
-### Last.fm (optional)
+### Current song: Last.fm first, Discord as fallback
 
-When Discord reports no Spotify activity and Last.fm is configured, the song that is "now playing" on Last.fm is used as the current song and recorded. Errors, empty answers and missing settings are ignored and never break the music section.
+When `LASTFM_API_KEY` and `LASTFM_USER` are set, Last.fm is the main source of the current song and Discord is the fallback:
+
+1. Both providers are queried in parallel, and Last.fm takes priority.
+2. If Last.fm reports a track with `nowplaying: true`, that song is the current one. Discord cannot replace it, even if Discord shows a different song.
+3. If Last.fm fails, answers with an error, returns nothing or only reports a past scrobble, the Spotify activity from Discord is used.
+4. A past scrobble is never treated as a song that is playing.
+5. When both providers report the same song, Last.fm's title and artist are kept and Discord only adds the Spotify link, album art and live progress.
+
+An error in one provider never breaks the other, the history or `/api/recent`. Without the Last.fm variables, Discord is the only source.
 
 ### Minecraft
 
@@ -65,7 +73,7 @@ When Discord reports no Spotify activity and Last.fm is configured, the song tha
 - [skinview3d](https://github.com/bs-community/skinview3d) for the 3D viewer.
 - [Lanyard](https://github.com/Phineas/lanyard) for Discord presence.
 - [Upstash Redis](https://upstash.com) for the recently played history.
-- [Last.fm API](https://www.last.fm/api) as an optional fallback.
+- [Last.fm API](https://www.last.fm/api) as the optional main source of the current song.
 - Inter and JetBrains Mono from Google Fonts.
 
 ## Project structure
@@ -108,7 +116,7 @@ Add these in your Vercel project (Settings → Environment Variables). The names
 | `DISCORD_USER_ID` | Optional | Discord user ID; falls back to the one configured in the project |
 | `TRACK_SECRET` | Optional | Lets an external scheduler record songs through `/api/track` |
 | `CRON_SECRET` | Optional | Alternative secret accepted by `/api/track` for scheduled calls |
-| `LASTFM_API_KEY`, `LASTFM_USER` | Optional | Last.fm fallback for the current song |
+| `LASTFM_API_KEY`, `LASTFM_USER` | Optional | Main source of the current song (Discord is the fallback) |
 
 Without any variables the site still works: presence comes from Lanyard and the history stays empty.
 

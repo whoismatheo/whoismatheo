@@ -193,8 +193,18 @@ def main():
         b,pg,errs=page(p,srv,1440,900,recent=lambda:{"items":items(),"live":True,"ok":True,"now":None},delay_recent=3)
         check("carousel loading state shows while /api/recent is slow, then the songs appear",pg.get_attribute("#history","data-s") in ("loading","ok")); pg.wait_for_timeout(3500); check("carousel loaded after the delay",pg.get_attribute("#history","data-s")=="ok" and len(titles(pg))==10); b.close()
         # ---------------- Last.fm style fallback: API-only current song without id
-        b,pg,errs=page(p,srv,1440,900,spotify=False,recent={"items":[it("","Landline","Binki",1)]+items()[:3],"live":True,"ok":True,"now":{"id":"","title":"landline","artists":"BINKI","album":"","cover":"","url":"","durationMs":0}})
-        check("last.fm fallback: current song from the API is shown as current and not repeated in the carousel",pg.get_attribute("#spotify","data-s")=="playing" and "andline" in pg.inner_text("#sp-song") and not any("andline" in x for x in titles(pg)),titles(pg)); b.close()
+        b,pg,errs=page(p,srv,1440,900,spotify=False,recent={"items":[it("","Landline","Binki",1)]+items()[:3],"live":True,"ok":True,"now":{"source":"lastfm","id":"","title":"landline","artists":"BINKI","album":"","cover":"","url":"","durationMs":0}})
+        check("last.fm only (Discord shares no Spotify): its song is the current one and is not repeated in the carousel",pg.get_attribute("#spotify","data-s")=="playing" and "andline" in pg.inner_text("#sp-song") and not any("andline" in x for x in titles(pg)),titles(pg)); b.close()
+        lfnow={"source":"lastfm","id":"","title":"Landline","artists":"Binki","album":"","cover":"","url":"","durationMs":0}
+        b,pg,errs=page(p,srv,1440,900,recent={"items":[it("","Landline","Binki",1)]+items()[:3],"live":True,"ok":True,"now":lfnow})
+        check("priority: Discord is playing a different song but Last.fm wins on screen, and the Discord song is not shown as current",pg.get_attribute("#spotify","data-s")=="playing" and "Landline" in pg.inner_text("#sp-song") and "Una canci" not in pg.inner_text("#sp-song"),pg.inner_text("#sp-song"))
+        check("priority: the Last.fm song is not repeated in the carousel",not any("Landline" in x for x in titles(pg)),titles(pg))
+        push(pg,True,"Another Discord Song"); pg.wait_for_timeout(600); check("priority: a Discord song change does not overwrite the Last.fm song",pg.get_attribute("#spotify","data-s")=="playing" and "Landline" in pg.inner_text("#sp-song"),pg.inner_text("#sp-song"))
+        check("priority: no console errors",not errs,errs[:3]); b.close()
+        b,pg,errs=page(p,srv,1440,900,recent={"items":items()[:3],"live":True,"ok":True,"now":None})
+        check("fallback: Last.fm reports nothing playing -> the Discord song is the current one",pg.get_attribute("#spotify","data-s")=="playing" and "Una canci" in pg.inner_text("#sp-song")); push(pg,False); check("nothing playing anywhere -> idle, no song invented",pg.get_attribute("#spotify","data-s")=="idle" and not pg.is_visible("#sp-song")); b.close()
+        b,pg,errs=page(p,srv,1440,900,spotify=False,recent=503)
+        check("both unavailable (recent API down, Discord idle): idle state, error message for the carousel only, page still works",pg.get_attribute("#spotify","data-s")=="idle" and pg.get_attribute("#history","data-s")=="error" and pg.is_visible("#minecraft") and not errs,errs[:2]); b.close()
         # ---------------- minecraft: cape changes never change the viewer
         for (w,h) in ((1440,900),(390,844)):
             b,pg,errs=page(p,srv,w,h); pg.evaluate("document.getElementById('minecraft').scrollIntoView()"); pg.wait_for_timeout(400)

@@ -172,6 +172,29 @@ test("carousel: the current song reported only by the API (Last.fm, no id) is ma
   const p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items, now })) }), lis = p.$("#hist").children;
   assert.deepEqual(lis.map(li => li.children[0].children[1].textContent), ["Song 1", "Song 2"]);
 });
+test("current song (front end): Last.fm wins over Discord on screen; the Discord song is then just history", async () => {
+  const items = [item(0, { id: TID, title: "Blinding Lights", artists: "The Weeknd" }), item(1, { id: "", url: "", title: "Landline", artists: "Binki" }), item(2)];
+  const now = { source: "lastfm", id: "", title: "Landline", artists: "Binki", album: "", cover: "", url: "", durationMs: 0 };
+  const p = await boot({ presence: pres({ listening_to_spotify: true, spotify: spot() }), profile: NOPROF(), recent: holder(resp({ items, now })) });
+  assert.equal(p.$("#sp-song").textContent, "Landline"); assert.equal(p.$("#spotify").dataset.s, "playing");
+  assert.deepEqual(p.$("#hist").children.map(li => li.children[0].children[1].textContent), ["Blinding Lights", "Song 2"], "Landline is the current song (not repeated); Blinding Lights is back in the carousel");
+  assert.equal(p.$(".sp-prog").hidden, true, "no invented progress for a Last.fm-only song");
+});
+test("current song (front end): Discord is the fallback - no Last.fm song, or a server answer that itself came from Discord", async () => {
+  const items = [item(1), item(2)];
+  let p = await boot({ presence: pres({ listening_to_spotify: true, spotify: spot() }), profile: NOPROF(), recent: holder(resp({ items, now: null })) });
+  assert.equal(p.$("#sp-song").textContent, "Blinding Lights", "Last.fm reports nothing -> Discord");
+  p = await boot({ presence: pres({ listening_to_spotify: true, spotify: spot() }), profile: NOPROF(), recent: holder(resp({ items, now: { source: "discord", id: TID, title: "Blinding Lights", artists: "The Weeknd", album: "", cover: "", url: "", durationMs: 0 } })) });
+  assert.equal(p.$("#sp-song").textContent, "Blinding Lights"); assert.equal(p.$(".sp-prog").hidden, false, "live Discord progress");
+  p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items, now: { source: "lastfm", id: "", title: "Only Lastfm", artists: "Z", album: "", cover: "", url: "", durationMs: 0 } })) });
+  assert.equal(p.$("#sp-song").textContent, "Only Lastfm", "Discord shares nothing -> Last.fm song");
+  p = await boot({ presence: pres(), profile: NOPROF(), recent: holder(resp({ items, now: null })) }); assert.equal(p.$("#spotify").dataset.s, "idle", "nothing playing anywhere -> idle, the last listened song is not shown as playing");
+});
+test("current song (front end): same song on both -> Last.fm title, Discord's Spotify link and live progress", async () => {
+  const now = { source: "lastfm", id: "", title: "blinding lights", artists: "THE WEEKND", album: "", cover: "", url: "", durationMs: 0 };
+  const p = await boot({ presence: pres({ listening_to_spotify: true, spotify: spot() }), profile: NOPROF(), recent: holder(resp({ items: [item(1)], now })) });
+  assert.equal(p.$("#sp-song").textContent, "blinding lights"); assert(String(p.$("#sp-song").href).endsWith(TID), "track link from Discord"); assert.equal(p.$(".sp-prog").hidden, false);
+});
 test("carousel: nothing playing -> the latest song stays in the carousel; refreshing with the same data creates no duplicates", async () => {
   const items = [item(0), item(1), item(0)]; const rec = holder(resp({ items }));
   const p = await boot({ presence: pres(), profile: NOPROF(), recent: rec }); assert.equal(p.$("#hist").children.length, 2);
