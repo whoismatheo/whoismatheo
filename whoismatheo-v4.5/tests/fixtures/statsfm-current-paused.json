@@ -1,0 +1,38 @@
+{
+ "item": {
+  "date": "2026-12-11T14:53:43.391Z",
+  "isPlaying": false,
+  "progressMs": 148571,
+  "deviceName": "device",
+  "track": {
+   "albums": [
+    {
+     "id": 29602626,
+     "image": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d8/3c/e4/d83ce45f-3d8c-ba71-aaec-a98e8eeabe7d/075679628138_cover.jpg/768x768bb.jpg",
+     "name": "APT."
+    }
+   ],
+   "artists": [
+    {
+     "id": 164844,
+     "name": "ROSÉ",
+     "image": "https://i.scdn.co/image/ab676161000051743939f5ec8323cf370fc9e99e"
+    }
+   ],
+   "durationMs": 169917,
+   "explicit": false,
+   "externalIds": {
+    "spotify": [
+     "5vNRhkKd0yEAg8suGBpjeY"
+    ],
+    "appleMusic": [
+     "1773917064"
+    ]
+   },
+   "id": 306365387,
+   "name": "APT.",
+   "spotifyPopularity": 0
+  },
+  "platform": "SPOTIFY"
+ }
+}

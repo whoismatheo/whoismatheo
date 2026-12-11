@@ -1,0 +1,38 @@
+{
+ "item": {
+  "date": "2026-12-09T02:01:00.363Z",
+  "isPlaying": true,
+  "progressMs": 165260,
+  "deviceName": "device",
+  "track": {
+   "albums": [
+    {
+     "id": 16126222,
+     "image": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/9b/d8/9c/9bd89c9e-b44d-ad25-1516-b9b30f64fd2a/23UMGIM71510.rgb.jpg/768x768bb.jpg",
+     "name": "GUTS"
+    }
+   ],
+   "artists": [
+    {
+     "id": 63543,
+     "name": "Olivia Rodrigo",
+     "image": "https://i.scdn.co/image/ab67616100005174b14eb4dcfd2f3858bed06e44"
+    }
+   ],
+   "durationMs": 219724,
+   "explicit": true,
+   "externalIds": {
+    "spotify": [
+     "1kuGVB7EU95pJObxwvfwKS"
+    ],
+    "appleMusic": [
+     "1694386830"
+    ]
+   },
+   "id": 72950466,
+   "name": "vampire",
+   "spotifyPopularity": 87
+  },
+  "platform": "SPOTIFY"
+ }
+}
