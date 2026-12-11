@@ -1,0 +1,5 @@
+Place the dedication video here as: dedication.mp4
+(it plays muted and in a loop like a GIF; if the file is missing the media area is hidden and the text stays centred)
+
+Coloca aqui el video de la dedicatoria con el nombre: dedication.mp4
+(se reproduce en bucle y sin sonido como un GIF; si el archivo no esta, el area se oculta y el texto queda centrado)

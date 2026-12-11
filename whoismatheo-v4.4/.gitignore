@@ -1,0 +1,11 @@
+# secrets and local config: never commit these
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+*.log
+.DS_Store
+
+# internal notes must never be committed
+progress.md
